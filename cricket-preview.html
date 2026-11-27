@@ -1,0 +1,1147 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark"><title>CalcURate — предварительный просмотр крикета</title>
+  <style>:root { color-scheme:dark; font-family:Inter,Arial,sans-serif; color:#f4f7f3; --green:#65e979; --line:#aeb3ae; --muted:#d5d9d5; --scene-background:repeating-linear-gradient(120deg,transparent 0 10px,#ffffff01 11px 12px),radial-gradient(ellipse at 48% 38%,#202321 0%,#181a19 48%,#121313 100%); --card-background:linear-gradient(145deg,#292929,#191a1a 80%); --card-active:radial-gradient(ellipse at 70% 50%,#357d3eb3,transparent 56%),linear-gradient(150deg,#173c23,#102619); --card-outline:#ffffff40; }
+* { box-sizing:border-box; }
+html,body { width:100%; height:100%; margin:0; overflow:hidden; }
+html { background:var(--scene-background); }
+.scoreboard { height:100%; padding:5.4vh 12.5vw 5.5vh; display:grid; grid-template-rows:auto minmax(0,1fr); }
+.scoreline { justify-self:center; display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:.16em; padding:.12em .4em; border:clamp(2px,.2vw,3px) solid var(--green); border-radius:clamp(12px,1.6vw,24px); box-shadow:0 0 22px rgba(81,233,117,.1); font-size:clamp(36px,8vh,116px); font-weight:800; font-variant-numeric:tabular-nums; line-height:1; text-align:center; }
+.scoreline > span:not(.score-separator) { min-width:1ch; }
+.score-separator { display:grid; place-items:center; gap:clamp(2px,.45vh,5px); }
+.score-separator::before,.score-separator::after { content:""; display:block; width:clamp(4px,.82vh,10px); height:clamp(4px,.82vh,10px); border-radius:50%; background:currentColor; }
+.score-changing { display:inline-block; animation:score-change .85s cubic-bezier(.2,.8,.25,1); }
+.players { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-self:center; gap:clamp(36px,3vw,66px); }
+[hidden] { display:none !important; }
+.player-card { position:relative; min-width:0; min-height:clamp(195px,43vh,560px); padding:clamp(25px,3vh,48px) clamp(30px,2.7vw,53px); display:flex; flex-direction:column; overflow:hidden; border:3px solid var(--line); border-radius:clamp(34px,3vw,58px); background:var(--card-background); box-shadow:0 18px 48px rgba(0,0,0,.28); }
+.player-card::before,.player-card::after { content:''; position:absolute; pointer-events:none; opacity:0; transition:opacity .45s ease; }
+.player-card::before { inset:-35% -75%; background:linear-gradient(105deg,transparent 36%,rgba(255,255,255,.025) 43%,rgba(255,255,255,.18) 49%,rgba(255,255,255,.035) 55%,transparent 62%); transform:translateX(-38%); }
+.player-card::after { inset:8px; border:1px solid rgba(255,255,255,.13); border-radius:inherit; }
+.player-card.is-active { border-color:var(--green); background:var(--card-active); }
+.player-card.is-active::before { opacity:.7; animation:shimmer 10s ease-in-out infinite alternate; }.player-card.is-active::after { opacity:.45; }
+.player-card.is-waiting::before { opacity:.3; animation:shimmer 13s ease-in-out infinite alternate; }.player-card.is-waiting::after { opacity:.34; }
+.player-heading,.player-footer { position:relative; z-index:1; display:flex; align-items:center; justify-content:space-between; gap:20px; }
+.player-name { min-width:0; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:clamp(24px,2.7vw,54px); font-weight:800; line-height:1.1; }
+.elo { flex:0 0 auto; color:var(--muted); font-size:clamp(14px,1.45vw,27px); font-weight:700; white-space:nowrap; }.elo:empty { display:none; }
+.remaining-value { position:relative; z-index:1; align-self:center; margin:auto 0; color:#fff; font-size:clamp(100px,12.6vw,238px); font-weight:800; font-variant-numeric:tabular-nums; line-height:.8; }
+.is-changing { animation:number-change .42s cubic-bezier(.2,.9,.25,1); }
+.player-footer { padding-top:clamp(16px,2vh,30px); border-top:2px solid rgba(238,242,238,.82); font-size:clamp(19px,2vw,38px); font-weight:800; }.darts { display:inline-flex; align-items:center; gap:.38em; white-space:nowrap; }.dart-icon { width:1.15em; height:1.15em; flex:none; fill:none; stroke:var(--green); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }.is-waiting .dart-icon { stroke:#d2d6d3; }
+.leg-win { align-self:center; justify-self:center; width:min(100%,1000px); text-align:center; }
+.leg-win.is-entering { animation:win-arrive .8s cubic-bezier(.2,.8,.25,1) both; }
+.is-resuming { animation:win-arrive .8s ease both; }
+@media (prefers-reduced-motion:reduce) { .is-resuming { animation:none; } }
+.trophy { width:clamp(64px,8vw,132px); height:auto; fill:none; stroke:var(--green); stroke-width:3; stroke-linecap:round; stroke-linejoin:round; filter:drop-shadow(0 0 24px rgba(101,233,121,.34)); }
+.leg-win-label { margin:clamp(12px,2vh,24px) 0 0; color:var(--green); font-size:clamp(20px,2.5vw,42px); font-weight:900; letter-spacing:.18em; }
+.winner-name { margin:clamp(12px,2vh,24px) 0 0; overflow:hidden; color:#fff; font-size:clamp(44px,7vw,112px); font-weight:900; line-height:1; text-overflow:ellipsis; white-space:nowrap; text-shadow:0 0 36px rgba(101,233,121,.2); }
+.winner-visit { margin:clamp(18px,3vh,34px) 0 0; color:var(--green); font-size:clamp(16px,1.8vw,28px); font-weight:800; letter-spacing:.08em; }
+.leg-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:2vw; margin:1.5vh auto 0; width:min(100%,820px); }
+.leg-stats p { display:grid; gap:.35vh; margin:0; padding:1vh; border:1px solid rgba(255,255,255,.16); border-radius:12px; font-size:clamp(12px,1.8vh,24px); }
+.leg-stats span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); }
+.leg-stats strong { color:var(--green); }
+.leg-stats small { font-size:.85em; color:var(--muted); }
+.is-tournament-leg .trophy { width:auto; height:7vh; min-height:26px; max-height:76px; }
+.is-tournament-leg .leg-win-label { margin:1vh 0 0; font-size:clamp(12px,2vh,28px); }
+.is-tournament-leg .winner-name { margin:1vh 0 0; font-size:clamp(26px,6vh,84px); }
+.is-tournament-leg .winner-visit { margin:1vh 0 0; font-size:clamp(10px,1.8vh,24px); }
+.elo-results { display:grid; gap:clamp(8px,1.2vh,14px); margin:clamp(16px,2.5vh,30px) auto 0; width:min(100%,680px); }
+.elo-result { display:flex; justify-content:space-between; align-items:center; gap:20px; margin:0; padding:clamp(9px,1.4vh,16px) clamp(14px,2vw,24px); border:1px solid rgba(255,255,255,.16); border-radius:14px; background:rgba(255,255,255,.045); font-size:clamp(16px,1.8vw,28px); font-weight:800; }
+.elo-player { overflow:hidden; color:var(--muted); text-overflow:ellipsis; white-space:nowrap; }
+.elo-change { flex:none; font-variant-numeric:tabular-nums; }
+.elo-change.is-positive { color:var(--green); }
+.elo-change.is-negative { color:#ff7777; }
+.bot-leg-details { width:min(100%,900px); margin:clamp(16px,2.5vh,30px) auto 0; padding:clamp(12px,1.8vh,20px) clamp(16px,2.4vw,30px); border:1px solid rgba(255,255,255,.16); border-radius:18px; background:rgba(255,255,255,.045); }
+.bot-leg-title { margin:0 0 8px; color:var(--green); font-size:clamp(13px,1.35vw,21px); font-weight:900; letter-spacing:.12em; }
+.bot-tournament,.bot-match-stage { margin:4px 0; color:var(--muted); font-size:clamp(14px,1.5vw,23px); font-weight:700; }
+.bot-leg-stats { display:flex; justify-content:center; gap:clamp(18px,4vw,52px); margin:clamp(9px,1.4vh,16px) 0; color:var(--muted); font-size:clamp(12px,1.2vw,18px); font-weight:800; letter-spacing:.08em; }
+.bot-leg-stats strong { margin-left:5px; color:#fff; font-size:1.15em; font-variant-numeric:tabular-nums; }
+.bot-visits { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; max-height:16vh; overflow:hidden; }
+.bot-visit { padding:5px 9px; border-radius:999px; background:rgba(255,255,255,.09); color:#fff; font-size:clamp(12px,1.2vw,18px); font-weight:800; font-variant-numeric:tabular-nums; }
+.last-visit { position:absolute; left:50%; bottom:0; transform:translateX(-50%); color:rgba(244,247,243,.48); font-size:clamp(28px,3vw,56px); line-height:1; white-space:nowrap; font-weight:700; }
+.footer { position:fixed; left:5vw; bottom:2vh; z-index:30; display:flex; align-items:center; gap:.65em; max-width:90vw; color:var(--muted); font-size:clamp(10px,1vw,16px); font-weight:800; letter-spacing:.04em; }
+#status { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.live-dot { flex:none; width:.75em; height:.75em; border-radius:50%; background:#858986; }
+.is-live .live-dot { background:var(--green); box-shadow:0 0 11px rgba(101,233,121,.75); }
+.is-reconnecting .footer { color:#ffd480; }
+.is-reconnecting .live-dot { background:currentColor; }
+.is-idle:not(.is-reconnecting) .footer { display:none; }
+#tournament-board h1 { margin:0; font-size:clamp(28px,3vw,54px); }
+#tournament-board h2 { margin:1vh 0; color:var(--green); font-size:clamp(20px,2vw,36px); }
+#tournament-board p { margin:1vh 0; color:var(--muted); font-size:clamp(16px,1.5vw,27px); }
+#tournament-board small { color:var(--muted); font-size:clamp(13px,1vw,20px); }
+.tournament-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:2vw; margin:3vh 0; }
+.tournament-column h3 { margin:0 0 1.5vh; color:var(--green); font-size:clamp(16px,1.6vw,30px); }
+.tournament-match { margin-bottom:1.5vh; padding:1vh 1vw; border:2px solid var(--card-outline); border-radius:18px; background:var(--card-background); }
+.tournament-player { display:flex; justify-content:space-between; gap:1vw; padding:.6vh 0; font-size:clamp(16px,1.6vw,30px); }
+.tournament-player span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.tournament-player strong { font-variant-numeric:tabular-nums; }
+.tournament-player.winner { color:var(--green); }
+@keyframes shimmer { from { transform:translateX(-38%); } to { transform:translateX(38%); } } @keyframes number-change { 0% { opacity:.35; transform:scale(.87); } 65% { opacity:1; transform:scale(1.05); } 100% { transform:scale(1); } }
+@keyframes score-change { 0% { opacity:.35; transform:translateY(-.18em) scale(.84); text-shadow:0 0 0 rgba(101,233,121,0); } 65% { opacity:1; transform:translateY(0) scale(1.08); text-shadow:0 0 .28em rgba(101,233,121,.7); } 100% { transform:scale(1); text-shadow:0 0 0 rgba(101,233,121,0); } }
+@keyframes win-arrive { from { opacity:0; transform:translateY(18px) scale(.97); } to { opacity:1; transform:translateY(0) scale(1); } }
+@media (prefers-reduced-motion:reduce) { .player-card.is-active::before,.player-card.is-waiting::before,.is-changing,.score-changing,.leg-win.is-entering { animation:none; } }
+@media (max-aspect-ratio:4/3) { .scoreboard{padding:3vh 6vw}.players{gap:2vh;grid-template-columns:1fr}.player-card{min-height:27vh}.scoreline{font-size:7vw} }
+
+/* Seven fixed rows use the available height; no part of the board scrolls. */
+.is-cricket .scoreboard { width:min(118vh,86vw); margin:0 auto; padding:3vh 0 6.8vh; gap:1.8vh; grid-template-rows:auto minmax(0,1fr); }
+.is-cricket .scoreline { font-size:6vh; }
+.cricket-board { --sector-size:7.2vh; min-height:0; display:grid; grid-template-rows:2.5vh 15vh minmax(0,1fr) auto; gap:1.2vh; }
+.cricket-heading { display:flex; justify-content:space-between; align-items:center; font-size:1.7vh; font-weight:700; color:var(--muted); letter-spacing:.12em; }
+.cricket-mode { color:var(--green); }
+.cricket-players { display:grid; grid-template-columns:1fr 1fr; gap:calc(var(--sector-size) + 1.6vh); min-height:0; }
+.cricket-player { position:relative; overflow:hidden; isolation:isolate; min-width:0; padding:1.2vh 1.6vw; border:1px solid var(--card-outline); border-radius:16px; background:var(--card-background); display:grid; grid-template-columns:1fr auto; grid-template-rows:4.4vh 2.4vh 1fr; align-items:center; gap:0 .8vw; }
+.cricket-player.is-active { border-color:var(--green); background:var(--card-active); box-shadow:inset 0 0 3vh #86d98609; }
+.cricket-player > * { position:relative; z-index:1; }
+.cricket-player.is-active::before { content:''; position:absolute; z-index:0; pointer-events:none; inset:-35% -75%; background:linear-gradient(105deg,transparent 36%,#ffffff06 43%,#ffffff26 49%,#ffffff09 55%,transparent 62%); opacity:.5; animation:shimmer 10s ease-in-out infinite alternate; }
+.cricket-name { grid-column:1/-1; font-size:3.5vh; font-weight:700; margin:0; line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.cricket-turn { grid-column:1/-1; font-size:1.5vh; color:var(--green); min-height:1em; }
+.cricket-points { font-size:3.8vh; font-weight:800; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.cricket-darts { font-size:1.8vh; color:var(--muted); text-align:right; white-space:nowrap; }
+.cricket-grid { min-height:0; display:grid; grid-template-rows:repeat(7,minmax(0,1fr)); gap:.65vh; }
+.cricket-row { display:grid; grid-template-columns:minmax(0,1fr) var(--sector-size) minmax(0,1fr); column-gap:.8vh; align-items:center; min-height:0; }
+.cricket-side { display:flex; align-items:center; justify-content:space-between; height:100%; min-height:0; min-width:0; padding:0 1.5vh; border:1px solid var(--card-outline); border-radius:16px; background:var(--card-background); box-shadow:0 2px 6px #00000020; }
+.cricket-side-0 { grid-column:1; grid-row:1; }
+.cricket-side-1 { grid-column:3; grid-row:1; flex-direction:row-reverse; }
+.cricket-symbol { display:flex; align-items:center; justify-content:center; height:100%; width:5.8vh; flex-shrink:0; }
+.cricket-mark { width:5.8vh; height:5.8vh; max-height:90%; fill:none; stroke:#f7faf4; stroke-width:5.44; stroke-linecap:round; stroke-linejoin:round; }
+.cricket-mark.marks-3 { stroke:#d84a3b; }
+.cricket-hit-count { min-width:2ch; font-size:2.7vh; font-weight:700; font-variant-numeric:tabular-nums; color:var(--muted); }
+.cricket-side-0 .cricket-hit-count { text-align:left; }
+.cricket-side-1 .cricket-hit-count { text-align:right; }
+.has-hits .cricket-hit-count { color:var(--green); }
+.cricket-sector { grid-column:2; grid-row:1; display:flex; align-items:center; justify-content:center; width:var(--sector-size); height:var(--sector-size); font-size:3.6vh; line-height:1; font-weight:800; font-variant-numeric:tabular-nums; color:#f7faf4; border:.63vh solid #4d974d; border-radius:50%; }
+.cricket-sector.is-opened { border-color:#d84a3b; }
+.cricket-bull-dot { width:40%; height:40%; background:#d84a3b; border-radius:50%; }
+.cricket-result { text-align:center; font-size:1.8vh; color:var(--green); font-weight:700; }
+.cricket-board.has-winner { grid-template-rows:2.5vh 15vh minmax(0,1fr); }
+.cricket-board.has-winner .cricket-grid { display:none; }
+.cricket-board.has-winner .cricket-result { grid-row:3; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2vh; min-height:0; padding:2vh 3vw; border:1px solid var(--green); border-radius:16px; background:var(--card-active); }
+.cricket-win-title { font-size:2.7vh; letter-spacing:.15em; }
+.cricket-win-name { max-width:100%; font-size:6vh; line-height:1.2; overflow-wrap:anywhere; color:#f7faf4; }
+.cricket-win-score { font-size:5vh; font-variant-numeric:tabular-nums; }
+.cricket-win-wait { font-size:1.7vh; color:var(--muted); }
+.without-points { --sector-size:7.8vh; grid-template-rows:2.5vh 11vh minmax(0,1fr) auto; }
+.without-points .cricket-player { grid-template-rows:4vh 2.2vh 1fr; }
+.without-points .cricket-darts { grid-column:1/-1; text-align:left; }
+@media (prefers-reduced-motion:reduce) { .cricket-player.is-active::before { animation:none; opacity:.15; } }
+</style>
+  <style>body { transition:opacity .3s ease; }
+body.scene-leaving { opacity:.08; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration:.55s; }
+.scoreboard, #tournament-board, .footer { transition:opacity .8s ease-in-out; }
+.showing-idle .scoreboard, .showing-idle #tournament-board,
+.showing-idle:not(.is-reconnecting) .footer { opacity:0; }
+
+#waiting-game {
+  position:fixed; inset:0; z-index:25; pointer-events:none; color:#f6f8f5;
+  opacity:0; visibility:hidden;
+  transition:opacity .8s ease-in-out, visibility 0s linear .8s;
+  font-variant-numeric:tabular-nums;
+}
+#waiting-game.is-visible { opacity:1; visibility:visible; transition-delay:0s; }
+.idle-page {
+  position:absolute; inset:0; padding:5vh 4.5vw;
+  display:flex; flex-direction:column; justify-content:center;
+  transition:opacity .8s ease-in-out;
+}
+.finishes-page, .show-finishes .ranking-page { opacity:0; }
+.show-finishes .finishes-page { opacity:1; }
+.idle-heading { display:flex; align-items:center; justify-content:space-between; gap:2vw; margin-bottom:2.4vh; }
+.idle-heading h1 { display:flex; align-items:center; gap:1.1vw; margin:0; font-size:min(3.3vw,5.8vh); line-height:1.1; letter-spacing:-.035em; }
+.idle-heading h1::before { content:''; width:.36vw; height:.88em; border-radius:1em; background:var(--green); }
+#idle-key { display:flex; gap:1.2vw; margin:0; font-size:min(1.35vw,2.4vh); color:#d9e3db; }
+#idle-key b { color:white; }
+.idle-tables { display:grid; align-items:start; gap:1.3vw; }
+#idle-ranking tbody tr, .finish-card { overflow:hidden; }
+.idle-glass { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.idle-glass-band {
+  animation:idle-glass 19s ease-in-out infinite; animation-play-state:paused;
+  transform-box:view-box;
+}
+.is-visible:not(.show-finishes) .ranking-page .idle-glass-band,
+.is-visible.show-finishes .finishes-page .idle-glass-band { animation-play-state:running; }
+@keyframes idle-glass {
+  0% { transform:translateX(-50%); }
+  80%,100% { transform:translateX(150%); }
+}
+.idle-tables table { width:100%; table-layout:fixed; border-spacing:0; }
+.idle-tables th { font-weight:500; color:#cfdbd2; }
+#idle-ranking { grid-template-columns:repeat(2,minmax(0,1fr)); font-size:min(2vw,3.5vh); }
+#idle-ranking table, #idle-ranking thead, #idle-ranking tbody { display:block; }
+#idle-ranking tr { display:grid; grid-template-columns:10% minmax(0,46fr) minmax(0,24fr) minmax(0,20fr); align-items:center; }
+#idle-ranking tbody tr {
+  height:10vh; margin-top:.65vh; border:1px solid var(--card-outline); border-radius:1vw;
+  background:var(--card-background);
+}
+#idle-ranking th, #idle-ranking td { padding-inline:1.1vw; text-align:right; min-width:0; }
+#idle-ranking th { padding-bottom:.5vh; font-size:.67em; }
+#idle-ranking td { white-space:nowrap; }
+#idle-ranking :is(th,td):first-child { padding-inline:.35vw; text-align:center; }
+#idle-ranking :is(th,td):nth-child(2) { text-align:left; }
+#idle-ranking td:first-child { color:#b9cabd; }
+#idle-ranking td:last-child { font-weight:700; }
+#idle-ranking table:first-child tbody tr:first-child { box-shadow:inset .24vw 0 #8cdd94; }
+#idle-ranking table:first-child tbody tr:first-child td:first-child { color:white; }
+#idle-ranking strong { display:block; overflow:hidden; text-overflow:ellipsis; font-size:1em; }
+#idle-ranking small { display:block; margin-top:.35vh; font-size:.67em; color:#c9d7cc; }
+
+#idle-finishes { grid-template-columns:repeat(4,minmax(0,1fr)); gap:1vw; font-size:min(1.49vw,2.63vh); }
+.finish-card { border:1px solid var(--card-outline); border-radius:.85vw; background:var(--card-background); }
+.finish-range { margin:0 0 .65vh .25vw; font-size:.86em; font-weight:650; }
+#idle-finishes th { font-size:.76em; padding:.65vh 0; background:#ffffff14; }
+#idle-finishes td { line-height:1.2; padding:.27vh .2vw; text-align:center; }
+#idle-finishes tbody tr:nth-child(even) { background:#ffffff09; }
+#idle-finishes td:first-child { font-weight:bold; border-right:1px solid var(--card-outline); }
+#idle-finishes td:last-child { color:#e8f8eb; font-weight:650; }
+@media(prefers-reduced-motion:reduce) {
+  body, .scoreboard, #tournament-board, .footer, #waiting-game, .idle-page { transition:none; }
+  .idle-glass { display:none; }
+  .idle-glass-band { animation:none; }
+}
+</style>
+  
+  <style>#tournament-board { position:fixed; inset:0; z-index:20; padding:3vh 5vw; overflow:hidden; }
+#tournament-board[hidden] { display:none; }
+#tournament-board h1 { margin:0 0 1vh; font-size:clamp(22px,3vw,52px); }
+#tournament-board h2 { margin:0 0 2vh; font-size:clamp(18px,2.2vw,38px); color:var(--green); }
+#tournament-board p { margin:0; padding:0.5vh 0; font-size:clamp(10px,2.4vh,30px); line-height:1.4; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#tournament-board small { position:absolute; bottom:3vh; right:5vw; color:var(--muted); font-size:1.3vw; }
+#tournament-board h1, #tournament-board h2, .tournament-column h3 {
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+@media (max-height:540px) {
+  .tournament-player { font-size:clamp(10px,2.8vh,15px); padding:.25vh 0; }
+  .tournament-match { padding:.55vh 1vw; margin-bottom:1vh; border-width:1px; }
+  .tournament-column h3 { font-size:clamp(12px,3vh,16px); }
+}
+</style>
+  
+</head>
+<body>
+  <main class="scoreboard" aria-live="polite">
+    <header class="scoreline" aria-label="Счёт по легам"><span id="left-legs">0</span><span class="score-separator" aria-hidden="true"></span><span id="right-legs">0</span></header>
+    <section id="players" class="players" aria-label="Счёт игроков"></section>
+    <section id="leg-win" class="leg-win" aria-live="assertive" hidden>
+      <svg class="trophy" viewBox="0 0 96 96" aria-hidden="true"><path d="M28 12h40v19c0 18-8 29-20 29S28 49 28 31V12Zm0 8H13v7c0 13 7 20 18 21m37-28h15v7c0 13-7 20-18 21M48 60v14m-17 9h34M38 74h20v9H38z" /></svg>
+      <p id="winner-label" class="leg-win-label">ЛЕГ ВЫИГРАН</p>
+      <h1 id="winner-name" class="winner-name"></h1>
+      <p id="winner-visit" class="winner-visit" hidden></p>
+      <div id="leg-stats" class="leg-stats" hidden aria-label="Статистика завершённого лега"></div>
+      <div id="elo-results" class="elo-results" hidden>
+        <p class="elo-result"><span id="elo-player-0" class="elo-player"></span><strong id="elo-change-0" class="elo-change"></strong></p>
+        <p class="elo-result"><span id="elo-player-1" class="elo-player"></span><strong id="elo-change-1" class="elo-change"></strong></p>
+      </div>
+      <section id="bot-leg-details" class="bot-leg-details" hidden>
+        <p class="bot-leg-title">ПОДХОДЫ БОТА ИЗ БАЗЫ</p>
+        <p id="bot-tournament" class="bot-tournament"></p>
+        <p id="bot-match-stage" class="bot-match-stage" hidden></p>
+        <p class="bot-leg-stats"><span>AVG <strong id="bot-average"></strong></span><span>ДРОТИКИ <strong id="bot-darts"></strong></span></p>
+        <div id="bot-visits" class="bot-visits" aria-label="Подходы бота"></div>
+      </section>
+    </section>
+  </main>
+  <footer class="footer"><span id="live-dot" class="live-dot" aria-hidden="true"></span><span id="status" role="status">ОЖИДАНИЕ ПОДКЛЮЧЕНИЯ</span></footer>
+  <section id="waiting-game" aria-label="Экраны ожидания" aria-hidden="true">
+    <section class="idle-page ranking-page" aria-labelledby="idle-title">
+      <header class="idle-heading"><h1 id="idle-title">Топ игроков</h1></header>
+      <div id="idle-ranking" class="idle-tables"></div>
+    </section>
+    <section class="idle-page finishes-page" aria-labelledby="finishes-title" aria-hidden="true">
+      <header class="idle-heading">
+        <h1 id="finishes-title">Закрытия за три дротика</h1>
+        <p id="idle-key"><span><b>T</b> утроение</span><span><b>D</b> удвоение</span><span><b>Bull</b> 50 очков</span></p>
+      </header>
+      <div id="idle-finishes" class="idle-tables"></div>
+    </section>
+  </section>
+  <template id="player-template">
+    <article class="player-card">
+      <header class="player-heading"><h1 class="player-name"></h1><span class="elo"></span></header>
+      <output class="remaining-value">—</output>
+      <footer class="player-footer"><span class="average"></span><span class="last-visit" hidden></span><span class="darts"><svg class="dart-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21 16.5 7.5M3 21l4.5-1.5-3-3L3 21Zm12.5-12.5-1-4.5 3-2 1.2 4.8 4.3 1.2-2 3-4.5-1" /></svg><span class="darts-value"></span></span></footer>
+    </article>
+  </template>
+  <script>(() => {
+  'use strict';
+  const sectors = [20,19,18,17,16,15,25];
+  let board;
+  const make = (tag, cls, text) => {
+    const element = document.createElement(tag);
+    element.className = cls;
+    if (text !== undefined) element.textContent = text;
+    return element;
+  };
+  const count = value => Math.max(0, Math.trunc(Number(value) || 0));
+  function marks(value) {
+    const n = Math.min(3, count(value));
+    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    icon.setAttribute('viewBox','0 0 72 72');
+    icon.setAttribute('class', `cricket-mark marks-${n}`);
+    icon.setAttribute('aria-label', `${n} из 3 отметок`);
+    const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+    // Same proportions as CricketHitView: slash/cross at .31 and circle at .47 of the mark size.
+    path.setAttribute('d', n === 0 ? '' : `M16.16 55.84L55.84 16.16${n >= 2 ? 'M16.16 16.16L55.84 55.84' : ''}${n === 3 ? 'M66.08 36A30.08 30.08 0 1 1 5.92 36A30.08 30.08 0 1 1 66.08 36' : ''}`);
+    icon.append(path);
+    return icon;
+  }
+  function init() {
+    board = make('section','cricket-board');
+    board.id = 'cricket-board';
+    board.setAttribute('aria-label','Табло крикета');
+    const heading = make('header','cricket-heading');
+    heading.append(make('span','cricket-mode','КРИКЕТ'),make('span','cricket-rules'));
+    const players = make('div','cricket-players');
+    for (let i = 0; i < 2; i++) {
+      const player = make('article','cricket-player');
+      player.append(make('h1','cricket-name'),make('div','cricket-turn'),make('div','cricket-points'),make('div','cricket-darts'));
+      players.append(player);
+    }
+    const grid = make('div','cricket-grid');
+    sectors.forEach(sector => {
+      const row = make('div','cricket-row');
+      row.setAttribute('data-sector', String(sector));
+      for (let i = 0; i < 2; i++) {
+        const side = make('div',`cricket-side cricket-side-${i}`);
+        side.append(make('span','cricket-hit-count'),make('span','cricket-symbol'));
+        row.append(side);
+      }
+      const label = make('div','cricket-sector',sector === 25 ? undefined : String(sector));
+      if (sector === 25) {
+        label.setAttribute('aria-label','Bull, сектор 25');
+        const dot = make('span','cricket-bull-dot');
+        dot.setAttribute('aria-hidden','true');
+        label.append(dot);
+      }
+      row.append(label);
+      grid.append(row);
+    });
+    board.append(heading, players, grid, make('div','cricket-result'));
+    document.querySelector('.scoreboard').append(board);
+  }
+  function render(state) {
+    const active = state?.mode === 'cricket';
+    document.body.classList.toggle('is-cricket', active);
+    if (!active) { if (board) board.hidden = true; return false; }
+    if (!board) init();
+    board.hidden = false;
+    const points = state.usePoints === true;
+    board.classList.toggle('without-points', !points);
+    board.querySelector('.cricket-rules').textContent = points ? 'С НАБОРОМ ОЧКОВ' : 'БЕЗ ОЧКОВ';
+    const winner = state.waitingForContinue === true && (state.winnerIndex === 0 || state.winnerIndex === 1) ? state.winnerIndex : null;
+    const resuming = board.classList.contains('has-winner') && winner === null;
+    board.classList.toggle('has-winner', winner !== null);
+    if (resuming) {
+      const grid = board.querySelector('.cricket-grid');
+      grid.classList.remove('is-resuming');
+      void grid.offsetWidth;
+      grid.classList.add('is-resuming');
+    }
+    const cards = board.querySelectorAll('.cricket-player');
+    state.players.forEach((player, index) => {
+      const card = cards[index];
+      const name = typeof player.name === 'string' && player.name.trim() ? player.name.trim() : `Игрок ${index + 1}`;
+      card.classList.toggle('is-active', player.current === true && winner === null);
+      card.querySelector('.cricket-name').textContent = name;
+      card.querySelector('.cricket-turn').textContent = winner === index ? 'ПОБЕДИТЕЛЬ ЛЕГА' : player.current === true && winner === null ? 'СЕЙЧАС БРОСАЕТ' : ' ';
+      card.querySelector('.cricket-points').textContent = `${count(player.points)} ОЧКОВ`;
+      card.querySelector('.cricket-points').hidden = !points;
+      card.querySelector('.cricket-darts').textContent = `МЕТКИ · ${count(player.darts)}`;
+    });
+    const rows = board.querySelectorAll('.cricket-row');
+    sectors.forEach((sector, index) => {
+      const sourceIndex = Array.isArray(state.sectors) ? state.sectors.indexOf(sector) : index;
+      const values = state.players.map(player => Math.min(3, count(player.marks?.[sourceIndex])));
+      const row = rows[index];
+      row.classList.toggle('is-closed',values.every(n => n === 3));
+      row.querySelector('.cricket-sector').classList.toggle('is-opened',values.some(n => n === 3));
+      state.players.forEach((player, side) => {
+        const cell = row.querySelector(`.cricket-side-${side}`);
+        cell.classList.toggle('can-score',points && values[side] === 3 && values[1-side] < 3);
+        cell.querySelector('.cricket-symbol').replaceChildren(marks(values[side]));
+        const hits = count(player.sectorHits?.[sourceIndex] ?? values[side]);
+        cell.classList.toggle('has-hits',hits > 0);
+        cell.querySelector('.cricket-hit-count').textContent = String(hits);
+      });
+    });
+    const result = board.querySelector('.cricket-result');
+    result.hidden = winner === null;
+    result.replaceChildren();
+    if (winner !== null) {
+      const player = state.players[winner];
+      const name = typeof player.name === 'string' && player.name.trim() ? player.name.trim() : `Игрок ${winner + 1}`;
+      result.append(make('div', 'cricket-win-title', 'ПОБЕДИТЕЛЬ ЛЕГА'),
+        make('div', 'cricket-win-name', name),
+        make('div', 'cricket-win-score', `${count(state.legs?.[0])} : ${count(state.legs?.[1])}`),
+        make('div', 'cricket-win-wait', 'ОЖИДАНИЕ ПРОДОЛЖЕНИЯ НА ТЕЛЕФОНЕ'));
+    }
+    return true;
+  }
+  const sample = (usePoints = true) => ({
+    type:'scoreboard.update',version:1,mode:'cricket',usePoints,sectors,
+    status:'playing',waitingForContinue:false,winnerIndex:null,legs:[2,1],
+    players:[
+      {name:'PUSHKA',points:usePoints?120:0,darts:21,current:true,marks:[3,3,3,2,1,0,3],sectorHits:usePoints?[6,3,4,2,1,0,3]:[3,3,3,2,1,0,3]},
+      {name:'DONETSK',points:usePoints?85:0,darts:18,current:false,marks:[3,1,3,0,2,3,1],sectorHits:usePoints?[3,1,5,0,2,4,1]:[3,1,3,0,2,3,1]}
+    ]
+  });
+  window.CalcURateCricket = Object.freeze({render,sample});
+})();
+</script>
+  <script>(() => {
+  'use strict';
+  let board, state, page = 0, timer;
+  const element = (tag, text) => { const node = document.createElement(tag); node.textContent = text; return node; };
+  function valid(snapshot) {
+    const t = snapshot?.tournament;
+    return snapshot?.mode === 'tournament' && typeof t?.id === 'string' && Number.isSafeInteger(t.revision) &&
+      typeof t?.name === 'string' && typeof t.stage === 'string' &&
+      Array.isArray(t.participants) && t.participants.length >= 2 && t.participants.length <= 256 &&
+      t.participants.every(n => typeof n === 'string') && Array.isArray(t.matches) && t.matches.length <= 65536 &&
+      t.matches.every(m => typeof m.id === 'string' && Number.isInteger(m.first) && Number.isInteger(m.second) &&
+        m.first >= 0 && m.second >= 0 && m.first < t.participants.length && m.second < t.participants.length) &&
+      Array.isArray(t.tables) && t.tables.length <= 8 && t.tables.every(table => Array.isArray(table) && table.length <= 256 &&
+        table.every(row => Number.isInteger(row.player) && row.player >= 0 && row.player < t.participants.length &&
+          ['wins','for','against','difference'].every(key => Number.isFinite(row[key])))) &&
+      (t.winner === null || (Number.isInteger(t.winner) && t.winner >= 0 && t.winner < t.participants.length));
+  }
+  function draw() {
+    if (!state || !board) return;
+    const t = state.tournament, names = t.participants;
+    board.replaceChildren(element('h1', t.name), element('h2', t.winner === null ? t.stage : `Победитель: ${names[t.winner]}`));
+    if (typeof t.lastResult === 'string' && t.lastResult) board.append(element('p', `Последний матч: ${t.lastResult}`));
+    if (t.currentMatch) {
+      const current = t.matches.find(m => m.id === t.currentMatch);
+      if (current) {
+        const label = t.reviewLeg ? 'Подтверждение лега' : 'Следующий матч';
+        board.append(element('p', `${label}: ${names[current.first]} — ${names[current.second]}`));
+      }
+    }
+    const footer = element('small', '');
+    board.append(footer);
+    const room = footer.getBoundingClientRect().top - footer.previousElementSibling.getBoundingClientRect().bottom;
+    const rowsPerColumn = Math.max(1, Math.min(4, Math.floor((room - innerHeight * .085) / Math.max(54, innerHeight * .12))));
+    const groups = new Map();
+    t.matches.forEach(m => {
+      const label = m.label || 'Матч';
+      if (!groups.has(label)) groups.set(label, []);
+      groups.get(label).push(m);
+    });
+    const columns = [...groups.entries()].flatMap(([label, matches]) => {
+      const result = [];
+      for (let i = 0; i < matches.length; i += rowsPerColumn) result.push([label, matches.slice(i, i + rowsPerColumn)]);
+      return result;
+    });
+    const pages = Math.max(1, Math.ceil(columns.length / 3));
+    page %= pages;
+    const grid = element('div', ''); grid.className = 'tournament-grid';
+    columns.slice(page * 3, page * 3 + 3).forEach(([label, matches]) => {
+      const column = element('div', ''); column.className = 'tournament-column';
+      column.append(element('h3', label));
+      matches.forEach(m => {
+        const card = element('div', ''); card.className = 'tournament-match';
+        const scores = String(m.score || '—').match(/^(\\d+)\\s*:\\s*(\\d+)/);
+        [m.first, m.second].forEach((id, index) => {
+          const row = element('div', ''); row.className = 'tournament-player';
+          row.append(element('span', names[id]), element('strong', scores ? scores[index + 1] : '—'));
+          if (scores && Number(scores[index + 1]) > Number(scores[2 - index])) row.classList.add('winner');
+          card.append(row);
+        });
+        column.append(card);
+      });
+      grid.append(column);
+    });
+    board.insertBefore(grid, footer);
+    footer.textContent = `Страница ${page + 1} / ${pages}`;
+  }
+  window.addEventListener('resize', draw);
+  window.CalcURateTournament = {
+    valid,
+    render(snapshot) {
+      if (snapshot?.mode !== 'tournament') { if (board) board.hidden = true; clearInterval(timer); state = null; return false; }
+      if (!valid(snapshot)) return false;
+      if (!board) { board = element('section', ''); board.id = 'tournament-board'; document.body.append(board); }
+      if (state?.tournament.id !== snapshot.tournament.id) page = 0;
+      state = snapshot; board.hidden = false; draw(); clearInterval(timer);
+      timer = setInterval(() => { page++; draw(); }, 8000);
+      return true;
+    }
+  };
+})();
+</script>
+  <script>(() => {
+  'use strict';
+  const panel = document.getElementById('waiting-game');
+  const ranking = document.getElementById('idle-ranking');
+  const finishes = document.getElementById('idle-finishes');
+  const routes = `170 T20 T20 Bull
+167 T20 T19 Bull
+164 T20 T18 Bull
+161 T20 T17 Bull
+160 T20 T20 D20
+158 T20 T20 D19
+157 T20 T19 D20
+156 T20 T20 D18
+155 T20 T19 D19
+154 T20 T18 D20
+153 T20 T19 D18
+152 T20 T20 D16
+151 T20 T17 D20
+150 T20 T18 D18
+149 T20 T19 D16
+148 T20 T16 D20
+147 T20 T17 D18
+146 T20 T18 D16
+145 T20 T15 D20
+144 T20 T20 D12
+143 T20 T17 D16
+142 T20 T14 D20
+141 T20 T15 D18
+140 T20 T20 D10
+139 T20 T19 D11
+138 T20 T18 D12
+137 T20 T19 D10
+136 T20 T20 D8
+135 Bull T15 D20
+134 T20 T14 D16
+133 T20 T19 D8
+132 Bull T14 D20
+131 T20 T13 D16
+130 T20 20 Bull
+129 T19 T16 D12
+128 T18 T14 D16
+127 T20 T17 D8
+126 T19 19 Bull
+125 25 T20 D20
+124 T20 T14 D11
+123 T19 T16 D9
+122 T18 T20 D4
+121 T20 T11 D14
+120 T20 20 D20
+119 T19 T12 D13
+118 T20 18 D20
+117 T20 17 D20
+116 T20 16 D20
+115 T20 15 D20
+114 T18 20 D20
+113 T19 16 D20
+112 T20 12 D20
+111 T20 11 D20
+110 T20 10 D20
+109 T20 9 D20
+108 T18 14 D20
+107 T19 10 D20
+106 T20 14 D16
+105 T20 13 D16
+104 T19 15 D16
+103 T19 10 D18
+102 T20 10 D16
+101 T20 9 D16
+100 T20 8 D16
+99 T19 10 D16`.split('\n').map(line => line.split(' '));
+
+  function table(headers, rows) {
+    const table = document.createElement('table');
+    function row(parent, cells, tag) {
+      const tr = parent.insertRow();
+      for (const value of cells) {
+        const cell = document.createElement(tag);
+        if (value instanceof Node) cell.append(value);
+        else cell.textContent = value;
+        if (tag === 'th') cell.scope = 'col';
+        tr.append(cell);
+      }
+    }
+    row(table.createTHead(), headers, 'th');
+    const body = table.createTBody();
+    rows.forEach(values => row(body, values, 'td'));
+    return table;
+  }
+  for (let i = 0; i < routes.length; i += 17) {
+    const group = routes.slice(i, i + 17);
+    const board = table(['Остаток', '1-й', '2-й', '3-й'], group);
+    const range = document.createElement('p');
+    range.className = 'finish-range';
+    range.id = 'finish-range-' + group[0][0];
+    range.textContent = group[0][0] + ' – ' + group[group.length - 1][0];
+    board.setAttribute('aria-labelledby', range.id);
+    const card = document.createElement('div');
+    card.className = 'finish-card';
+    card.append(board);
+    const column = document.createElement('div');
+    column.append(range, card);
+    finishes.append(column);
+  }
+  // One moving band per slide, clipped to the actual rounded cards.
+  function addGlass(grid, cardSelector) {
+    function svgElement(tag, attributes = {}) {
+      const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      for (const [key, value] of Object.entries(attributes)) el.setAttribute(key, value);
+      return el;
+    }
+    const layer = svgElement('svg', {class:'idle-glass', 'aria-hidden':'true'});
+    const clip = svgElement('clipPath', {id:grid.id + '-clip'});
+    const gradient = svgElement('linearGradient', {id:grid.id + '-light'});
+    // A bell-shaped falloff reaches zero on both sides before the band ends.
+    for (const [offset, alpha] of [[0,0],[.1,.002],[.2,.009],[.3,.029],[.4,.057],[.5,.072],
+                                  [.6,.057],[.7,.029],[.8,.009],[.9,.002],[1,0]]) {
+      gradient.append(svgElement('stop', {offset, 'stop-color':'#effff5', 'stop-opacity':alpha}));
+    }
+    const defs = svgElement('defs');
+    defs.append(clip, gradient);
+    const surface = svgElement('g', {'clip-path':'url(#' + clip.id + ')'});
+    const band = svgElement('g', {class:'idle-glass-band'});
+    band.append(svgElement('rect', {width:'46%', height:'100%', transform:'skewX(-12)',
+      fill:'url(#' + gradient.id + ')'}));
+    surface.append(band);
+    layer.append(defs, surface);
+    grid.parentElement.append(layer);
+
+    function fitCards() {
+      const origin = layer.getBoundingClientRect();
+      const rectangles = Array.from(grid.querySelectorAll(cardSelector), card => {
+        const box = card.getBoundingClientRect();
+        return svgElement('rect', {x:box.left - origin.left, y:box.top - origin.top,
+          width:box.width, height:box.height, rx:parseFloat(getComputedStyle(card).borderTopLeftRadius)});
+      });
+      clip.replaceChildren(...rectangles);
+    }
+    const observer = new ResizeObserver(fitCards);
+    observer.observe(grid);
+    observer.observe(grid.parentElement);
+    fitCards();
+    return fitCards;
+  }
+  const fitRankingGlass = addGlass(ranking, 'tbody tr');
+  addGlass(finishes, '.finish-card');
+
+  let timer = null;
+  let rankingKey;
+  let idleDraw;
+  let gameScene;
+  let pendingGameDraw;
+  let gameTransition;
+  let fallbackTimer;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+  function updateRanking(state) {
+    const players = Array.isArray(state.ranking) ? state.ranking : [];
+    const key = JSON.stringify(players);
+    if (key === rankingKey) return;
+    rankingKey = key;
+    const rows = players.filter(p => p && typeof p.name === 'string' &&
+      Number.isFinite(p.winRate) && Number.isFinite(p.elo)).slice(0, 10).map((player, i) => {
+      const details = document.createElement('div');
+      const name = document.createElement('strong');
+      name.textContent = player.name;
+      const average = document.createElement('small');
+      average.textContent = 'AVG  ' + (Number.isFinite(player.avg) ? player.avg.toFixed(1).replace('.', ',') : '—');
+      details.append(name, average);
+      return [i + 1, details, player.winRate.toFixed(1).replace('.', ',') + '%', player.elo];
+    });
+    ranking.replaceChildren();
+    if (!rows.length) {
+      ranking.textContent = 'Пока нет игроков в рейтинге';
+      fitRankingGlass();
+      return;
+    }
+    for (let i = 0; i < rows.length; i += 5) {
+      ranking.append(table(['№', 'Игрок', 'Победы', 'Elo'], rows.slice(i, i + 5)));
+    }
+    fitRankingGlass();
+  }
+
+  function showPage(finishesVisible) {
+    panel.classList.toggle('show-finishes', finishesVisible);
+    ranking.parentElement.setAttribute('aria-hidden', String(finishesVisible));
+    finishes.parentElement.setAttribute('aria-hidden', String(!finishesVisible));
+  }
+
+  function finishIdleEntry() {
+    if (idleDraw && panel.classList.contains('is-visible') &&
+        (reducedMotion.matches || Number(getComputedStyle(panel).opacity) === 1)) {
+      idleDraw();
+      idleDraw = null;
+    }
+  }
+  panel.addEventListener('transitionend', event => {
+    if (event.target === panel && event.propertyName === 'opacity') finishIdleEntry();
+  });
+
+  function cancelGameTransition() {
+    pendingGameDraw = null;
+    gameTransition?.skipTransition();
+    gameTransition = null;
+    clearTimeout(fallbackTimer);
+    document.body.classList.remove('scene-leaving');
+  }
+
+  function presentGame(next, draw) {
+    if (pendingGameDraw && next === gameScene) {
+      pendingGameDraw = draw;
+      return;
+    }
+    if (!gameScene || next === gameScene || reducedMotion.matches) {
+      gameScene = next;
+      draw();
+      return;
+    }
+    cancelGameTransition();
+    gameScene = next;
+    pendingGameDraw = draw;
+    const commit = () => {
+      if (gameScene !== next || !pendingGameDraw) return;
+      const latest = pendingGameDraw;
+      pendingGameDraw = null;
+      latest();
+    };
+    if (document.startViewTransition) {
+      gameTransition = document.startViewTransition(commit);
+    } else {
+      document.body.classList.add('scene-leaving');
+      fallbackTimer = setTimeout(() => {
+        commit();
+        document.body.classList.remove('scene-leaving');
+      }, 300);
+    }
+  }
+
+  window.CalcURateScenes = {
+    render(state, draw) {
+      if (state.mode === 'idle') {
+        updateRanking(state);
+        idleDraw = draw;
+        if (timer === null) {
+          if (!gameScene) {
+            draw();
+            idleDraw = null;
+          }
+          cancelGameTransition();
+          gameScene = null;
+          showPage(new URLSearchParams(location.search).get('preview') === 'finishes');
+          // Establish the starting opacity even on the first frame after load.
+          getComputedStyle(panel).opacity;
+          panel.classList.add('is-visible');
+          document.body.classList.add('showing-idle');
+          panel.setAttribute('aria-hidden', 'false');
+          timer = setInterval(() => showPage(!panel.classList.contains('show-finishes')), 60000);
+        }
+        finishIdleEntry();
+        return;
+      }
+      clearInterval(timer);
+      timer = null;
+      idleDraw = null;
+      const result = state.waitingForContinue || state.players.some(p => p.remaining === 0);
+      presentGame((state.mode || 'x01') + (result ? '-result' : ''), draw);
+      panel.classList.remove('is-visible');
+      document.body.classList.remove('showing-idle');
+      panel.setAttribute('aria-hidden', 'true');
+    }
+  };
+})();</script>
+  <script>(() => {
+  'use strict';
+  const NAMESPACE = 'urn:x-cast:com.example.dartscalcpro.scoreboard';
+  const STORAGE_KEY = 'calcUrRate.scoreboard.v1';
+  const root = document.getElementById('players'), template = document.getElementById('player-template');
+  const legWin = document.getElementById('leg-win'), winnerName = document.getElementById('winner-name');
+  const winnerVisit = document.getElementById('winner-visit');
+  const eloResults = document.getElementById('elo-results');
+  const botLegDetails = document.getElementById('bot-leg-details');
+  const status = document.getElementById('status'), leftLegs = document.getElementById('left-legs'), rightLegs = document.getElementById('right-legs');
+  let previous = null, previewState = null, previousLegWon = false;
+  const legScoreAnimations = [null, null];
+  const sample = () => ({ type:'scoreboard.update', status:'playing', legs:[2,1], players:[{name:'PUSHKA',elo:1642,remaining:174,average:78.4,dartsLeft:12,lastVisit:60,current:true},{name:'Practice Bot — Grandmaster',isBot:true,remaining:287,average:72.1,dartsLeft:9,lastVisit:45,current:false}] });
+  const fmt = (v, fallback='—') => Number.isFinite(Number(v)) ? new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1}).format(Number(v)) : fallback;
+  const change = (a,b) => a != null && a !== b;
+  const animations = new WeakMap();
+  function updateRemaining(element, value) {
+    const old = animations.get(element);
+    if (old && old.target === value) return;
+    if (old?.frame != null) cancelAnimationFrame(old.frame);
+    const from = old?.displayed;
+    const animation = { target:value, displayed:value, frame:null };
+    animations.set(element, animation);
+    if (typeof value !== 'number' || !Number.isFinite(value) || typeof from !== 'number' || value >= from || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      element.textContent=fmt(value); return;
+    }
+    animation.displayed=from;
+    let start=null;
+    function tick(now) {
+      if (start===null) start=now;
+      const progress=Math.min((now-start)/500,1), eased=1-Math.pow(1-progress,3);
+      animation.displayed=Math.round(from+(value-from)*eased);
+      element.textContent=fmt(animation.displayed);
+      animation.frame=progress<1?requestAnimationFrame(tick):null;
+    }
+    animation.frame=requestAnimationFrame(tick);
+  }
+  function updateLegScore(element, value, index, animate) {
+    const target=Number(value), old=legScoreAnimations[index];
+    if (!Number.isFinite(target)) { element.textContent='0'; return; }
+    if (old?.target===target) return;
+    if (old?.frame!=null) cancelAnimationFrame(old.frame);
+    const displayed=old?.displayed ?? Number(element.textContent);
+    const animation={target,displayed:Number.isFinite(displayed)?displayed:target,frame:null};
+    legScoreAnimations[index]=animation;
+    if (animate && animation.displayed!==target) {
+      element.classList.remove('score-changing');
+      void element.offsetWidth;
+      element.classList.add('score-changing');
+    }
+    if (!animate || animation.displayed===target || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      animation.displayed=target;
+      element.textContent=fmt(target,'0');
+      return;
+    }
+    const from=animation.displayed;
+    let start=null;
+    function tick(now) {
+      if (start===null) start=now;
+      const progress=Math.min((now-start)/850,1), eased=1-Math.pow(1-progress,3);
+      animation.displayed=Math.round(from+(target-from)*eased);
+      element.textContent=fmt(animation.displayed,'0');
+      animation.frame=progress<1?requestAnimationFrame(tick):null;
+    }
+    animation.frame=requestAnimationFrame(tick);
+  }
+  // Accept both the public receiver format and the snapshot already emitted by
+  // CalcURate. The Android snapshot keeps the leg score in player.score.
+  function normalise(state) {
+    const players = state.players.map(player => ({
+      ...player,
+      dartsLeft: player.dartsLeft ?? player.darts,
+      average: player.average ?? player.avg,
+      current: player.current ?? player.isCurrent,
+    }));
+    const hasLegs = Array.isArray(state.legs);
+    return {
+      ...state,
+      players,
+      legs: hasLegs ? state.legs : [
+        state.leftLegs ?? players[0]?.score ?? 0,
+        state.rightLegs ?? players[1]?.score ?? 0,
+      ],
+      // CalcURate keeps the winning player's remaining score at 0 until
+      // «Продолжить». That is also the reliable waiting-state signal used by
+      // existing versions of the Android sender.
+      waitingForContinue: state.waitingForContinue ?? (
+        /wait|ожидан/i.test(String(state.status ?? '')) ||
+        players.some(player => Number(player.remaining) === 0)
+      ),
+    };
+  }
+  function isValidScoreboard(state) {
+    if (state?.mode === 'tournament' && !window.CalcURateTournament?.valid(state)) return false;
+    if (state?.type === 'scoreboard.update' && state.mode === 'idle') return Array.isArray(state.players) && state.players.length === 0;
+    return state && state.type === 'scoreboard.update' &&
+      Array.isArray(state.players) && state.players.length > 0 && state.players.length <= 2 &&
+      (state.mode !== 'cricket' || (state.players.length === 2 && typeof state.usePoints === 'boolean' &&
+        state.players.every(player => Array.isArray(player.marks) && player.marks.length === 7 &&
+          player.marks.every(n => Number.isInteger(n) && n >= 0 && n <= 3))));
+  }
+  function restoreSavedState() {
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEY);
+      if (!saved) return;
+      const state = JSON.parse(saved);
+      if (isValidScoreboard(state)) {
+        if (state.mode === 'tournament') revisions.set(state.tournament.id, state.tournament.revision);
+        render(state, true);
+        if (state.mode !== 'idle') showReconnecting();
+        return true;
+      }
+    } catch (_) {
+      // Storage may be unavailable on some receiver devices; live casting still works.
+    }
+  }
+  function saveState(state) {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (_) {
+      // Storage may be unavailable or full; live casting still works.
+    }
+  }
+  let disconnected = false;
+  function showReconnecting() {
+    disconnected = true;
+    // Keep the current DOM and saved snapshot; only the connection status changes.
+    document.body.classList.add('is-reconnecting');
+    document.body.classList.remove('is-live');
+    status.textContent = 'ПЕРЕПОДКЛЮЧЕНИЕ…';
+  }
+  function render(state, restored = false) {
+    if (!isValidScoreboard(state)) return;
+    disconnected = false;
+    const draw = () => {
+      drawScoreboard(state, restored);
+      if (disconnected) showReconnecting();
+    };
+    if (window.CalcURateScenes) window.CalcURateScenes.render(state, draw);
+    else draw();
+  }
+  function drawScoreboard(state, restored) {
+    if (!state || !Array.isArray(state.players)) return;
+    if ((state.mode === 'tournament' || state.mode === 'cricket') && !isValidScoreboard(state)) return;
+    // A connected sender is not enough: only a complete, accepted snapshot is live.
+    document.body.classList.remove('is-reconnecting');
+    const scoreline = document.querySelector('.scoreline');
+    document.body.classList.toggle('is-idle', state.mode === 'idle');
+    if (state.mode === 'idle') {
+      window.CalcURateCricket?.render(state);
+      window.CalcURateTournament?.render(state);
+      root.hidden = true; legWin.hidden = true;
+      scoreline.hidden = true;
+      document.body.classList.remove('is-live');
+      status.textContent = '';
+      previous = null; previousLegWon = false;
+      return;
+    }
+    scoreline.hidden = false;
+    if (state.mode === 'tournament') {
+      if (!isValidScoreboard(state)) return;
+      window.CalcURateCricket?.render(state);
+      if (window.CalcURateTournament?.render(state)) {
+        root.hidden = true; legWin.hidden = true; previousLegWon = false; previous = null;
+        status.textContent = restored ? 'СОХРАНЁННЫЙ ТУРНИР' :
+          state.tournament.winner === null ? 'ИДЁТ ИГРА' : 'ТУРНИР ЗАВЕРШЁН';
+        document.body.classList.toggle('is-live', !restored && state.tournament.winner === null);
+        return;
+      }
+    } else window.CalcURateTournament?.render(state);
+    if (state.mode === 'cricket' && !isValidScoreboard(state)) return;
+    if (window.CalcURateCricket?.render(state)) {
+      root.hidden = true;
+      legWin.hidden = true;
+      previousLegWon = false;
+      updateLegScore(leftLegs,state.legs?.[0] ?? 0,0,false);
+      updateLegScore(rightLegs,state.legs?.[1] ?? 0,1,false);
+      status.textContent = restored ? 'СОХРАНЁННЫЙ СЧЁТ · ОЖИДАНИЕ ПОДКЛЮЧЕНИЯ' : state.waitingForContinue ? 'ЛЕГ ЗАВЕРШЁН' : 'ИДЁТ ИГРА';
+      document.body.classList.toggle('is-live',!restored && !state.waitingForContinue);
+      previous = null;
+      return;
+    }
+    state = normalise(state);
+    const legs = state.legs;
+    const playing = state.status !== 'waiting' && !state.waitingForContinue;
+    const winnerIndex = state.waitingForContinue
+      ? state.players.findIndex(player => Number(player.remaining ?? player.score) === 0)
+      : -1;
+    const legWon = winnerIndex >= 0;
+    if (legWon && !previousLegWon && !restored) {
+      legWin.classList.remove('is-entering');
+      void legWin.offsetWidth;
+      legWin.classList.add('is-entering');
+    } else if (!legWon) {
+      legWin.classList.remove('is-entering');
+    }
+    if (previousLegWon && !legWon && !restored) {
+      root.classList.remove('is-resuming');
+      void root.offsetWidth;
+      root.classList.add('is-resuming');
+    }
+    previousLegWon = legWon;
+    const animateLegScore=legWon&&!restored&&previous!==null;
+    updateLegScore(leftLegs,legs[0],0,animateLegScore);
+    updateLegScore(rightLegs,legs[1],1,animateLegScore);
+    root.hidden=legWon;
+    legWin.hidden=!legWon;
+    if (legWon) {
+      const winner=state.players[winnerIndex];
+      winnerName.textContent=typeof winner.name==='string'&&winner.name.trim()?winner.name.trim():`ИГРОК ${winnerIndex+1}`;
+      const hasVisit=typeof winner.lastVisit==='number'&&Number.isFinite(winner.lastVisit);
+      winnerVisit.hidden=!hasVisit;
+      winnerVisit.textContent=hasVisit?`ПОБЕДНЫЙ ПОДХОД · ${fmt(winner.lastVisit)} ОЧКОВ`:'';
+    }
+    document.body.classList.toggle('is-tournament-leg', legWon && state.tournamentGame === true);
+    const legStats = document.getElementById('leg-stats');
+    if (legStats) {
+      legStats.hidden = !legWon || state.tournamentGame !== true;
+      legStats.replaceChildren();
+      if (!legStats.hidden) state.players.forEach(player => {
+        const row = document.createElement('p'), name = document.createElement('span');
+        const average = document.createElement('strong'), darts = document.createElement('small');
+        name.textContent = player.name || 'Игрок';
+        average.textContent = `AVG за лег ${fmt(player.average, '0.0')}`;
+        darts.textContent = `Дротики · ${fmt(player.darts, '0')}`;
+        row.append(name); row.append(average); row.append(darts); legStats.append(row);
+      });
+    }
+    const winnerLabel = document.getElementById('winner-label');
+    if (winnerLabel) winnerLabel.textContent = state.completion || 'ЛЕГ ВЫИГРАН';
+    const showEloChanges=legWon&&state.ranked===true&&state.players.length===2&&
+      state.players.every(player=>!player.isBot&&!player.bot&&typeof player.eloChange==='number'&&Number.isFinite(player.eloChange));
+    eloResults.hidden=!showEloChanges;
+    if(showEloChanges) {
+      state.players.forEach((player,index)=>{
+        const delta=player.eloChange;
+        const name=document.getElementById(`elo-player-${index}`);
+        const change=document.getElementById(`elo-change-${index}`);
+        name.textContent=typeof player.name==='string'&&player.name.trim()?player.name.trim():`ИГРОК ${index+1}`;
+        change.textContent=`${delta>0?'+':''}${fmt(delta)} ELO`;
+        change.classList.toggle('is-positive',delta>=0);
+        change.classList.toggle('is-negative',delta<0);
+      });
+    }
+    const botIndex=state.isBotMode===true?state.players.findIndex(player=>player.botLeg&&Array.isArray(player.botLeg.scores)):-1;
+    const showBotDetails=legWon&&botIndex>=0;
+    botLegDetails.hidden=!showBotDetails;
+    if(showBotDetails) {
+      const bot=state.players[botIndex], record=bot.botLeg;
+      const tournament=document.getElementById('bot-tournament');
+      tournament.textContent=record.tournament||'Турнир не указан';
+      const stage=document.getElementById('bot-match-stage');
+      stage.hidden=!record.stage&&!record.date;
+      stage.textContent=[record.stage,record.date].filter(Boolean).join(' · ');
+      document.getElementById('bot-average').textContent=fmt(record.average,'0.0');
+      document.getElementById('bot-darts').textContent=fmt(record.darts,'—');
+      const visits=document.getElementById('bot-visits');
+      visits.replaceChildren();
+      record.scores.forEach((value,index)=>{
+        const visit=document.createElement('span');
+        visit.className='bot-visit';
+        visit.textContent=`${fmt(value,'0')}${record.busts?.[index]?' · ПЕРЕБОР':''}`;
+        visits.append(visit);
+      });
+    }
+    status.textContent=restored?'СОХРАНЁННЫЙ СЧЁТ · ОЖИДАНИЕ ПОДКЛЮЧЕНИЯ':legWon?(state.completion||'ЛЕГ ВЫИГРАН'):playing?'ИДЁТ ИГРА':'ОЖИДАНИЕ ПРОДОЛЖЕНИЯ';
+    if (state.tournamentGame === true) {
+      const context = [state.tournamentTitle, state.tournamentStage].filter(value => typeof value === 'string' && value);
+      if (context.length) status.textContent += ` · ${context.join(' · ')}`;
+    }
+    if (!restored && typeof state.matchLabel === 'string' && state.matchLabel) status.textContent += ` · ${state.matchLabel}`;
+    document.body.classList.toggle('is-live',playing&&!restored);
+    const oldPlayers=previous?.players||[];
+    while(root.children.length>Math.min(state.players.length,2)) {
+      const card=root.lastElementChild, animation=animations.get(card.querySelector('.remaining-value'));
+      if(animation?.frame!=null) cancelAnimationFrame(animation.frame);
+      card.remove();
+    }
+    state.players.slice(0,2).forEach((p,i)=>{
+      const old=oldPlayers[i]||{}, active=p.current===true||p.isCurrent===true;
+      let card=root.children[i];
+      if(!card){card=template.content.firstElementChild.cloneNode(true);root.append(card);}
+      card.classList.toggle('is-active',active); card.classList.toggle('is-waiting',!active);
+      card.querySelector('.player-name').textContent=typeof p.name==='string'&&p.name.trim()?p.name.trim():`ИГРОК ${i+1}`;
+      card.querySelector('.elo').textContent=(p.isBot||p.bot)?'':Number.isFinite(Number(p.elo))?`ELO ${fmt(p.elo)}`:'';
+      const remaining=card.querySelector('.remaining-value'), currentScore=p.remaining??p.score; updateRemaining(remaining,currentScore);
+      card.querySelector('.average').textContent=`AVG ${fmt(p.average??p.avg,'0.0')}`;
+      const darts=card.querySelector('.darts-value'), currentDarts=p.dartsLeft??p.darts??3; darts.textContent=`× ${fmt(currentDarts,'3')}`; if(change(old.dartsLeft??old.darts,currentDarts)){darts.classList.remove('is-changing');void darts.offsetWidth;darts.classList.add('is-changing');}
+      const visit=card.querySelector('.last-visit'), hasVisit=typeof p.lastVisit==='number'&&Number.isFinite(p.lastVisit);
+      visit.hidden=!hasVisit; visit.textContent=hasVisit?fmt(p.lastVisit):'';
+    }); previous=structuredClone(state);
+  }
+  function preview(fn){previewState ||= sample();fn(previewState);render(previewState);return previewState;}
+  window.CalcURatePreview=Object.freeze({
+    reset:()=>{previewState=sample();render(previewState);return previewState;}, set:s=>{previewState=structuredClone(s);render(previewState);return previewState;}, update:p=>preview(s=>Object.assign(s,p)),
+    nextPlayer:()=>preview(s=>s.players.forEach(p=>p.current=!p.current)), throw:(points=20)=>preview(s=>{const p=s.players.find(x=>x.current)||s.players[0], amount=Math.min(p.remaining,Math.max(0,Number(points)||0));p.remaining-=amount;p.lastVisit=amount;p.dartsLeft+=3;}),
+    undoDart:(points=20)=>preview(s=>{const p=s.players.find(x=>x.current)||s.players[0];p.remaining+=Number(points);p.dartsLeft=Math.max(0,p.dartsLeft-3);delete p.lastVisit;}), finishLeg:(winner=0)=>preview(s=>{const index=Math.max(0,Math.min(s.players.length-1,Number(winner)||0));s.legs[index]++;s.players[index].remaining=0;s.status='waiting';s.waitingForContinue=true;s.ranked=!s.isBotMode;s.players.forEach((player,i)=>{if(!s.isBotMode){delete player.isBot;delete player.bot;player.name=i===index?'PUSHKA':'Рейтинговый соперник';player.eloChange=i===index?3.5:-3.5;}});}),
+    continue:()=>preview(s=>{s.status='playing';s.waitingForContinue=false;s.players.forEach(p=>{p.remaining=501;p.dartsLeft=0;delete p.lastVisit;});})
+  });
+  const assemblies = new Map();
+  const revisions = new Map();
+  function acceptMessage(message) {
+    if (message?.type === 'scoreboard.chunk') {
+      if (message.version !== 1 || typeof message.id !== 'string' || message.id.length > 100 ||
+          !Number.isInteger(message.total) || message.total < 1 || message.total > 4096 ||
+          !Number.isInteger(message.index) || message.index < 0 || message.index >= message.total ||
+          typeof message.data !== 'string' || message.data.length > 6000) return;
+      if (!assemblies.has(message.id)) {
+        if (assemblies.size >= 4) assemblies.delete(assemblies.keys().next().value);
+        assemblies.set(message.id, {total:message.total, parts:new Map()});
+      }
+      const assembly = assemblies.get(message.id);
+      if (assembly.total !== message.total) { assemblies.delete(message.id); return; }
+      assembly.parts.set(message.index, message.data);
+      if (assembly.parts.size !== assembly.total) return;
+      assemblies.delete(message.id);
+      try { message = JSON.parse(Array.from({length:assembly.total}, (_, i) => assembly.parts.get(i)).join('')); }
+      catch (_) { return; }
+    }
+    if (!isValidScoreboard(message)) return;
+    if (message.mode === 'tournament') {
+      const t = message.tournament;
+      if ((revisions.get(t.id) ?? -1) > t.revision) return;
+      if (revisions.size > 32) revisions.clear();
+      revisions.set(t.id, t.revision);
+    }
+    saveState(message); render(message);
+  }
+  function startReceiver() {
+    if (!window.cast?.framework) return;
+    const context = cast.framework.CastReceiverContext.getInstance();
+    context.addCustomMessageListener(NAMESPACE, e => acceptMessage(e.data));
+    context.addEventListener(cast.framework.system.EventType.SENDER_DISCONNECTED, () => {
+      if (context.getSenders().length === 0) showReconnecting();
+    });
+    window.addEventListener('offline', showReconnecting);
+    // This is a non-media app: keep the tab loaded while the phone reconnects.
+    // Keep the default sender heartbeat timeout so connection loss is detected.
+    context.start({ disableIdleTimeout: true });
+  }
+  window.addEventListener('load',()=>{
+    const restored = restoreSavedState();
+    // The real receiver must never show fake match data.  Demo data is opt-in
+    // so the same deployed page can be used for local visual checks.
+    if (new URLSearchParams(window.location.search).has('preview')) {
+      const previewMode=new URLSearchParams(window.location.search).get('preview');
+      if (previewMode === 'ranking' || previewMode === 'finishes') {
+        const names = ['Север', 'Маяк', 'Астра', 'Гранит', 'Орбита', 'Стрела', 'Вектор', 'Риф', 'Феникс', 'Марс'];
+        render({type:'scoreboard.update', mode:'idle', players:[], ranking:names.map((name,i) =>
+          ({name, elo:1584 - 31*i, winRate:73.2 - 2.7*i, avg:86.4 - 2.3*i}))});
+      } else if(previewMode==='cricket' || previewMode==='cricket-no-points') {
+        window.CalcURatePreview.set(window.CalcURateCricket.sample(previewMode==='cricket'));
+      } else if(previewMode==='bot-leg') {
+        window.CalcURatePreview.set({
+          type:'scoreboard.update',status:'playing',legs:[1,0],isBotMode:true,
+          players:[
+            {name:'PUSHKA',remaining:2,current:true},
+            {name:'Practice Bot — Grandmaster',isBot:true,remaining:220,current:false,
+              botLeg:{average:65.35,darts:23,tournament:'Открытый кубок',stage:'Полуфинал',date:'07.11.2026',
+                scores:[60,45,0,96,60,100,60,80],
+                busts:[false,false,true,false,false,false,false,false]}}
+          ]
+        });
+        window.CalcURatePreview.finishLeg(0);
+      } else {
+        previewState = sample();
+        render(previewState);
+      }
+      if (previewMode === 'leg-win') {
+        window.CalcURatePreview.finishLeg(0);
+      }
+    } else if (!restored) {
+      render({type:'scoreboard.update', mode:'idle', players:[], ranking:[]});
+    }
+    startReceiver();
+  },{once:true});
+})();
+</script>
+<nav class="preview-controls">
+  <button data-action="points">С очками / без очков</button><button data-action="turn">Сменить игрока</button>
+  <button data-action="hit">Отметка в секторе 17</button><button data-action="undo">Отменить</button>
+  <button data-action="win">Завершить лег</button><button data-action="reset">Сбросить пример</button>
+</nav><style>.preview-controls{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:6px;opacity:0;transition:opacity .2s;padding:8px;background:#111e}
+.preview-controls:hover,.preview-controls:focus-within{opacity:1}.preview-controls button{background:#26382b;color:#f7faf4;border:1px solid #86d98666;border-radius:8px;padding:7px 10px;cursor:pointer}</style>
+<script>
+window.addEventListener('load',()=>{
+  let state=CalcURateCricket.sample(), history=[];
+  const draw=()=>CalcURatePreview.set(state);
+  draw();
+  document.querySelector('.preview-controls').addEventListener('click',event=>{
+    const action=event.target.dataset.action;
+    if(!action)return;
+    if(action==='undo'){if(history.length)state=history.pop();draw();return;}
+    history.push(structuredClone(state));
+    if(action==='points')state.usePoints=!state.usePoints;
+    if(action==='turn'&&!state.waitingForContinue)state.players.forEach(p=>p.current=!p.current);
+    if(action==='reset'){state=CalcURateCricket.sample(state.usePoints);history=[];}
+    if(action==='win'&&!state.waitingForContinue){const i=state.players.findIndex(p=>p.current);state.winnerIndex=i;state.legs[i]++;state.players[i].marks.fill(3);state.waitingForContinue=true;state.status='waiting';state.players.forEach(p=>p.current=false);}
+    if(action==='hit'&&!state.waitingForContinue){const i=state.players.findIndex(p=>p.current),p=state.players[i],other=state.players[1-i],n=3;
+      if(p.marks[n]<3||(state.usePoints&&other.marks[n]<3)){p.sectorHits[n]++;p.darts++;if(p.marks[n]<3)p.marks[n]++;else p.points+=17;}}
+    draw();
+  });
+});
+</script></body>
+</html>

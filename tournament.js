@@ -22,8 +22,15 @@
     if (typeof t.lastResult === 'string' && t.lastResult) board.append(element('p', `Последний матч: ${t.lastResult}`));
     if (t.currentMatch) {
       const current = t.matches.find(m => m.id === t.currentMatch);
-      if (current) board.append(element('p', `Следующий матч: ${names[current.first]} — ${names[current.second]}`));
+      if (current) {
+        const label = t.reviewLeg ? 'Подтверждение лега' : 'Следующий матч';
+        board.append(element('p', `${label}: ${names[current.first]} — ${names[current.second]}`));
+      }
     }
+    const footer = element('small', '');
+    board.append(footer);
+    const room = footer.getBoundingClientRect().top - footer.previousElementSibling.getBoundingClientRect().bottom;
+    const rowsPerColumn = Math.max(1, Math.min(4, Math.floor((room - innerHeight * .085) / Math.max(54, innerHeight * .12))));
     const groups = new Map();
     t.matches.forEach(m => {
       const label = m.label || 'Матч';
@@ -32,7 +39,7 @@
     });
     const columns = [...groups.entries()].flatMap(([label, matches]) => {
       const result = [];
-      for (let i = 0; i < matches.length; i += 4) result.push([label, matches.slice(i, i + 4)]);
+      for (let i = 0; i < matches.length; i += rowsPerColumn) result.push([label, matches.slice(i, i + rowsPerColumn)]);
       return result;
     });
     const pages = Math.max(1, Math.ceil(columns.length / 3));
@@ -54,8 +61,10 @@
       });
       grid.append(column);
     });
-    board.append(grid, element('small', `Страница ${page + 1} / ${pages}`));
+    board.insertBefore(grid, footer);
+    footer.textContent = `Страница ${page + 1} / ${pages}`;
   }
+  window.addEventListener('resize', draw);
   window.CalcURateTournament = {
     valid,
     render(snapshot) {

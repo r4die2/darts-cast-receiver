@@ -53,7 +53,7 @@
       grid.append(row);
     });
     board.append(heading, players, grid, make('div','cricket-result'));
-    document.querySelector('.scoreboard').insertBefore(board, document.querySelector('.footer'));
+    document.querySelector('.scoreboard').append(board);
   }
   function render(state) {
     const active = state?.mode === 'cricket';

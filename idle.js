@@ -89,9 +89,61 @@
   for (let i = 0; i < routes.length; i += 17) {
     const group = routes.slice(i, i + 17);
     const board = table(['Остаток', '1-й', '2-й', '3-й'], group);
-    board.createCaption().textContent = group[0][0] + ' – ' + group[group.length - 1][0];
-    finishes.append(board);
+    const range = document.createElement('p');
+    range.className = 'finish-range';
+    range.id = 'finish-range-' + group[0][0];
+    range.textContent = group[0][0] + ' – ' + group[group.length - 1][0];
+    board.setAttribute('aria-labelledby', range.id);
+    const card = document.createElement('div');
+    card.className = 'finish-card';
+    card.append(board);
+    const column = document.createElement('div');
+    column.append(range, card);
+    finishes.append(column);
   }
+  // One moving band per slide, clipped to the actual rounded cards.
+  function addGlass(grid, cardSelector) {
+    function svgElement(tag, attributes = {}) {
+      const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      for (const [key, value] of Object.entries(attributes)) el.setAttribute(key, value);
+      return el;
+    }
+    const layer = svgElement('svg', {class:'idle-glass', 'aria-hidden':'true'});
+    const clip = svgElement('clipPath', {id:grid.id + '-clip'});
+    const gradient = svgElement('linearGradient', {id:grid.id + '-light'});
+    // A bell-shaped falloff reaches zero on both sides before the band ends.
+    for (const [offset, alpha] of [[0,0],[.1,.002],[.2,.009],[.3,.029],[.4,.057],[.5,.072],
+                                  [.6,.057],[.7,.029],[.8,.009],[.9,.002],[1,0]]) {
+      gradient.append(svgElement('stop', {offset, 'stop-color':'#effff5', 'stop-opacity':alpha}));
+    }
+    const defs = svgElement('defs');
+    defs.append(clip, gradient);
+    const surface = svgElement('g', {'clip-path':'url(#' + clip.id + ')'});
+    const band = svgElement('g', {class:'idle-glass-band'});
+    band.append(svgElement('rect', {width:'46%', height:'100%', transform:'skewX(-12)',
+      fill:'url(#' + gradient.id + ')'}));
+    surface.append(band);
+    layer.append(defs, surface);
+    grid.parentElement.append(layer);
+
+    function fitCards() {
+      const origin = layer.getBoundingClientRect();
+      const rectangles = Array.from(grid.querySelectorAll(cardSelector), card => {
+        const box = card.getBoundingClientRect();
+        return svgElement('rect', {x:box.left - origin.left, y:box.top - origin.top,
+          width:box.width, height:box.height, rx:parseFloat(getComputedStyle(card).borderTopLeftRadius)});
+      });
+      clip.replaceChildren(...rectangles);
+    }
+    const observer = new ResizeObserver(fitCards);
+    observer.observe(grid);
+    observer.observe(grid.parentElement);
+    fitCards();
+    return fitCards;
+  }
+  const fitRankingGlass = addGlass(ranking, 'tbody tr');
+  addGlass(finishes, '.finish-card');
+
   let timer = null;
   let rankingKey;
   let idleDraw;
@@ -119,12 +171,13 @@
     ranking.replaceChildren();
     if (!rows.length) {
       ranking.textContent = 'Пока нет игроков в рейтинге';
+      fitRankingGlass();
       return;
     }
     for (let i = 0; i < rows.length; i += 5) {
       ranking.append(table(['№', 'Игрок', 'Победы', 'Elo'], rows.slice(i, i + 5)));
     }
-
+    fitRankingGlass();
   }
 
   function showPage(finishesVisible) {
@@ -198,6 +251,7 @@
           // Establish the starting opacity even on the first frame after load.
           getComputedStyle(panel).opacity;
           panel.classList.add('is-visible');
+          document.body.classList.add('showing-idle');
           panel.setAttribute('aria-hidden', 'false');
           timer = setInterval(() => showPage(!panel.classList.contains('show-finishes')), 60000);
         }
@@ -210,6 +264,7 @@
       const result = state.waitingForContinue || state.players.some(p => p.remaining === 0);
       presentGame((state.mode || 'x01') + (result ? '-result' : ''), draw);
       panel.classList.remove('is-visible');
+      document.body.classList.remove('showing-idle');
       panel.setAttribute('aria-hidden', 'true');
     }
   };

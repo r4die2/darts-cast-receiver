@@ -105,6 +105,7 @@
       if (!saved) return;
       const state = JSON.parse(saved);
       if (isValidScoreboard(state)) {
+        if (state.mode === 'tournament') revisions.set(state.tournament.id, state.tournament.revision);
         render(state, true);
         if (state.mode !== 'idle') showReconnecting();
         return true;
@@ -161,7 +162,9 @@
       window.CalcURateCricket?.render(state);
       if (window.CalcURateTournament?.render(state)) {
         root.hidden = true; legWin.hidden = true; previousLegWon = false; previous = null;
-        status.textContent = restored ? 'СОХРАНЁННЫЙ ТУРНИР' : 'ТРАНСЛЯЦИЯ ТУРНИРА';
+        status.textContent = restored ? 'СОХРАНЁННЫЙ ТУРНИР' :
+          state.tournament.winner === null ? 'ИДЁТ ИГРА' : 'ТУРНИР ЗАВЕРШЁН';
+        document.body.classList.toggle('is-live', !restored && state.tournament.winner === null);
         return;
       }
     } else window.CalcURateTournament?.render(state);
