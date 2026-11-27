@@ -107,6 +107,7 @@
       if (isValidScoreboard(state)) {
         render(state, true);
         if (state.mode !== 'idle') showReconnecting();
+        return true;
       }
     } catch (_) {
       // Storage may be unavailable on some receiver devices; live casting still works.
@@ -119,30 +120,42 @@
       // Storage may be unavailable or full; live casting still works.
     }
   }
+  let disconnected = false;
   function showReconnecting() {
+    disconnected = true;
     // Keep the current DOM and saved snapshot; only the connection status changes.
     document.body.classList.add('is-reconnecting');
     document.body.classList.remove('is-live');
     status.textContent = 'ПЕРЕПОДКЛЮЧЕНИЕ…';
   }
   function render(state, restored = false) {
+    if (!isValidScoreboard(state)) return;
+    disconnected = false;
+    const draw = () => {
+      drawScoreboard(state, restored);
+      if (disconnected) showReconnecting();
+    };
+    if (window.CalcURateScenes) window.CalcURateScenes.render(state, draw);
+    else draw();
+  }
+  function drawScoreboard(state, restored) {
     if (!state || !Array.isArray(state.players)) return;
     if ((state.mode === 'tournament' || state.mode === 'cricket') && !isValidScoreboard(state)) return;
     // A connected sender is not enough: only a complete, accepted snapshot is live.
     document.body.classList.remove('is-reconnecting');
-    const waiting = document.getElementById('waiting-game');
     const scoreline = document.querySelector('.scoreline');
+    document.body.classList.toggle('is-idle', state.mode === 'idle');
     if (state.mode === 'idle') {
       window.CalcURateCricket?.render(state);
       window.CalcURateTournament?.render(state);
       root.hidden = true; legWin.hidden = true;
-      waiting.hidden = false; scoreline.hidden = true;
+      scoreline.hidden = true;
       document.body.classList.remove('is-live');
-      status.textContent = 'ОЖИДАНИЕ ИГРЫ';
+      status.textContent = '';
       previous = null; previousLegWon = false;
       return;
     }
-    waiting.hidden = true; scoreline.hidden = false;
+    scoreline.hidden = false;
     if (state.mode === 'tournament') {
       if (!isValidScoreboard(state)) return;
       window.CalcURateCricket?.render(state);
@@ -323,12 +336,16 @@
     context.start({ disableIdleTimeout: true });
   }
   window.addEventListener('load',()=>{
-    restoreSavedState();
+    const restored = restoreSavedState();
     // The real receiver must never show fake match data.  Demo data is opt-in
     // so the same deployed page can be used for local visual checks.
     if (new URLSearchParams(window.location.search).has('preview')) {
       const previewMode=new URLSearchParams(window.location.search).get('preview');
-      if(previewMode==='cricket' || previewMode==='cricket-no-points') {
+      if (previewMode === 'ranking' || previewMode === 'finishes') {
+        const names = ['Север', 'Маяк', 'Астра', 'Гранит', 'Орбита', 'Стрела', 'Вектор', 'Риф', 'Феникс', 'Марс'];
+        render({type:'scoreboard.update', mode:'idle', players:[], ranking:names.map((name,i) =>
+          ({name, elo:1584 - 31*i, winRate:73.2 - 2.7*i, avg:86.4 - 2.3*i}))});
+      } else if(previewMode==='cricket' || previewMode==='cricket-no-points') {
         window.CalcURatePreview.set(window.CalcURateCricket.sample(previewMode==='cricket'));
       } else if(previewMode==='bot-leg') {
         window.CalcURatePreview.set({
@@ -349,6 +366,8 @@
       if (previewMode === 'leg-win') {
         window.CalcURatePreview.finishLeg(0);
       }
+    } else if (!restored) {
+      render({type:'scoreboard.update', mode:'idle', players:[], ranking:[]});
     }
     startReceiver();
   },{once:true});
