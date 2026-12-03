@@ -252,6 +252,7 @@
           getComputedStyle(panel).opacity;
           panel.classList.add('is-visible');
           document.body.classList.add('showing-idle');
+          document.body.classList.remove('showing-game');
           panel.setAttribute('aria-hidden', 'false');
           timer = setInterval(() => showPage(!panel.classList.contains('show-finishes')), 60000);
         }
@@ -265,6 +266,7 @@
       presentGame((state.mode || 'x01') + (result ? '-result' : ''), draw);
       panel.classList.remove('is-visible');
       document.body.classList.remove('showing-idle');
+      document.body.classList.add('showing-game');
       panel.setAttribute('aria-hidden', 'true');
     }
   };

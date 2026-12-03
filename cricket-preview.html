@@ -13,21 +13,183 @@ html { background:var(--scene-background); }
 .score-separator { display:grid; place-items:center; gap:clamp(2px,.45vh,5px); }
 .score-separator::before,.score-separator::after { content:""; display:block; width:clamp(4px,.82vh,10px); height:clamp(4px,.82vh,10px); border-radius:50%; background:currentColor; }
 .score-changing { display:inline-block; animation:score-change .85s cubic-bezier(.2,.8,.25,1); }
-.players { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-self:center; gap:clamp(36px,3vw,66px); }
 [hidden] { display:none !important; }
-.player-card { position:relative; min-width:0; min-height:clamp(195px,43vh,560px); padding:clamp(25px,3vh,48px) clamp(30px,2.7vw,53px); display:flex; flex-direction:column; overflow:hidden; border:3px solid var(--line); border-radius:clamp(34px,3vw,58px); background:var(--card-background); box-shadow:0 18px 48px rgba(0,0,0,.28); }
-.player-card::before,.player-card::after { content:''; position:absolute; pointer-events:none; opacity:0; transition:opacity .45s ease; }
-.player-card::before { inset:-35% -75%; background:linear-gradient(105deg,transparent 36%,rgba(255,255,255,.025) 43%,rgba(255,255,255,.18) 49%,rgba(255,255,255,.035) 55%,transparent 62%); transform:translateX(-38%); }
-.player-card::after { inset:8px; border:1px solid rgba(255,255,255,.13); border-radius:inherit; }
-.player-card.is-active { border-color:var(--green); background:var(--card-active); }
-.player-card.is-active::before { opacity:.7; animation:shimmer 10s ease-in-out infinite alternate; }.player-card.is-active::after { opacity:.45; }
-.player-card.is-waiting::before { opacity:.3; animation:shimmer 13s ease-in-out infinite alternate; }.player-card.is-waiting::after { opacity:.34; }
-.player-heading,.player-footer { position:relative; z-index:1; display:flex; align-items:center; justify-content:space-between; gap:20px; }
-.player-name { min-width:0; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:clamp(24px,2.7vw,54px); font-weight:800; line-height:1.1; }
-.elo { flex:0 0 auto; color:var(--muted); font-size:clamp(14px,1.45vw,27px); font-weight:700; white-space:nowrap; }.elo:empty { display:none; }
-.remaining-value { position:relative; z-index:1; align-self:center; margin:auto 0; color:#fff; font-size:clamp(100px,12.6vw,238px); font-weight:800; font-variant-numeric:tabular-nums; line-height:.8; }
+.x01-match-mode,.x01-score-label,.x01-match-detail { display:none; }
+.is-x01-playing .scoreboard {
+  --ring-size:min(49vh,27vw,540px);
+  --board-width:calc(var(--ring-size) * 2.9);
+  --score-face:"Roboto Condensed","Arial Narrow",Roboto,Arial,sans-serif;
+  place-items:center;
+  grid-template:1fr / 1fr;
+  padding:4vh 0 7vh;
+}
+.is-x01-playing .players,.is-x01-playing .scoreline { grid-area:1 / 1; }
+.x01-surface { display:none; }
+.is-x01-playing .x01-surface {
+  display:block;
+  grid-area:1 / 1;
+  width:var(--board-width);
+  height:calc(var(--ring-size) * 1.48);
+  pointer-events:none;
+}
+.x01-turn-left,.x01-turn-right { opacity:0; transition:opacity .65s ease-in-out; }
+.x01-left-to-throw .x01-turn-left,.x01-right-to-throw .x01-turn-right { opacity:1; }
+.x01-dial-glass {
+  position:absolute; inset:0; width:100%; height:100%;
+  overflow:hidden; border-radius:50%; pointer-events:none;
+  opacity:0; transition:opacity var(--turn-fade);
+}
+.player-card + .player-card .x01-dial-glass { transform:scaleX(-1); }
+.is-active .x01-dial-glass { opacity:1; }
+.x01-glass-pass { visibility:hidden; }
+@media (prefers-reduced-motion:no-preference) {
+  .is-x01-playing .x01-glass-pass {
+    visibility:visible;
+    animation:x01-glass-sweep 10s ease-in-out infinite paused;
+  }
+  .is-x01-playing.x01-left-to-throw .x01-turn-left .x01-glass-pass,
+  .is-x01-playing.x01-right-to-throw .x01-turn-right .x01-glass-pass,
+  .is-x01-playing .is-active .x01-glass-pass { animation-play-state:running; }
+}
+@keyframes x01-glass-sweep {
+  0% { transform:translateX(0); }
+  34%,100% { transform:translateX(2400px); }
+}
+.players {
+  --board-accent:#7cba81;
+  --turn-fade:.65s ease-in-out;
+  width:var(--board-width);
+  display:grid;
+  grid-template-columns:var(--ring-size) minmax(0,1fr) var(--ring-size);
+  /* The surface uses 1000 units per dial, with 240 above and below. */
+  grid-template-rows:calc(var(--ring-size) * .24) var(--ring-size) calc(var(--ring-size) * .24);
+  align-items:center;
+  justify-items:center;
+  isolation:isolate;
+}
+.player-card { display:contents; --player-column:1; }
+.player-card + .player-card { --player-column:3; }
+.player-heading,.remaining-dial,.player-footer { grid-column:var(--player-column); }
+.player-heading {
+  grid-row:1;
+  position:relative;
+  z-index:1;
+  isolation:isolate;
+  display:grid;
+  align-content:center;
+  width:100%;
+  height:100%;
+  min-width:0;
+  padding-inline:18%;
+  text-align:center;
+}
+.player-name {
+  margin:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  color:#f5f6f2;
+  font-family:var(--score-face);
+  font-size:calc(var(--ring-size) * .116);
+  font-weight:700;
+  font-style:italic;
+  letter-spacing:-.018em;
+  line-height:1.04;
+  padding-inline:.08em;
+  text-transform:uppercase;
+}
+.elo { display:block; margin-top:.22em; color:#c2cbc4; font-size:calc(var(--ring-size) * .038); font-weight:600; letter-spacing:.045em; font-variant-numeric:tabular-nums; }
+.elo:empty { display:none; }
+.dart-icon { width:1.13em; height:1.13em; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.remaining-dial {
+  grid-row:2;
+  z-index:2;
+  width:var(--ring-size);
+  aspect-ratio:1;
+  position:relative;
+  display:grid;
+  place-items:center;
+  isolation:isolate;
+  border-radius:50%;
+  background:#181d1b;
+  box-shadow:inset 0 0 0 calc(var(--ring-size) * .005) #3f4942;
+}
+.remaining-dial::before,.dial-score-glow {
+  position:absolute; inset:1.2%; border-radius:50%; pointer-events:none;
+  background:radial-gradient(circle closest-side,transparent 65%,currentColor 100%);
+}
+.remaining-dial::before { content:""; color:rgba(174,179,174,.09); transition:color var(--turn-fade); }
+.is-active .remaining-dial::before { color:rgba(139,176,144,.13); }
+.dial-score-glow { color:rgba(143,185,149,.14); opacity:0; }
+.remaining-ring { width:100%; height:100%; position:absolute; inset:0; transform:rotate(-90deg); overflow:visible; }
+.remaining-ring circle { fill:none; stroke-width:10; }
+.dial-track { stroke:#363e39; }
+.dial-value {
+  stroke:#859a89;
+  stroke-linecap:butt;
+  stroke-dasharray:100 100;
+  stroke-dashoffset:var(--ring-offset,100);
+  transition:stroke-dashoffset .5s cubic-bezier(.333,1,.667,1),stroke var(--turn-fade);
+}
+.is-active .dial-value { stroke:var(--board-accent); }
+.dial-content { position:relative; width:100%; display:grid; justify-items:center; text-align:center; }
+.last-visit {
+  position:absolute; top:100%; left:0; right:0;
+  margin-top:.1em;
+  color:rgba(225,232,226,.58);
+  font-family:var(--score-face);
+  font-size:calc(var(--ring-size) * .08);
+  font-weight:700;
+  font-variant-numeric:tabular-nums;
+  line-height:1;
+}
+.remaining-value { color:#f5f6f2; font-family:var(--score-face); letter-spacing:-.035em; font-size:calc(var(--ring-size) * .315); font-weight:700; font-variant-numeric:tabular-nums; line-height:1; }
+.has-four-digit-start .remaining-value { font-size:calc(var(--ring-size) * .265); }
+.player-footer {
+  grid-row:3;
+  z-index:1;
+  width:72%;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  text-align:center;
+}
+.player-footer div { display:flex; align-items:center; justify-content:center; gap:calc(var(--ring-size) * .021); }
+.player-footer div + div { margin-inline-start:calc(var(--ring-size) * .03); padding-inline-start:calc(var(--ring-size) * .03); border-inline-start:1px solid #c0d3c426; }
+.player-footer strong { font-family:var(--score-face); font-size:calc(var(--ring-size) * .075); font-weight:700; font-variant-numeric:tabular-nums; line-height:1; }
+.player-footer span,.player-footer .dart-icon { color:#b7c8bc; font-size:clamp(11px,1.35vw,26px); }
+.player-footer span { font-size:clamp(11px,1.18vw,23px); font-weight:700; letter-spacing:.08em; }
+.player-footer .dart-icon { flex:none; }
 .is-changing { animation:number-change .42s cubic-bezier(.2,.9,.25,1); }
-.player-footer { padding-top:clamp(16px,2vh,30px); border-top:2px solid rgba(238,242,238,.82); font-size:clamp(19px,2vw,38px); font-weight:800; }.darts { display:inline-flex; align-items:center; gap:.38em; white-space:nowrap; }.dart-icon { width:1.15em; height:1.15em; flex:none; fill:none; stroke:var(--green); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }.is-waiting .dart-icon { stroke:#d2d6d3; }
+.is-x01-playing .scoreline {
+  position:relative;
+  z-index:1;
+  width:calc(var(--ring-size) * .85);
+  grid-template:1fr / 1fr auto 1fr;
+  align-items:center;
+  gap:0;
+  color:#f7faf4;
+  padding:0;
+  border:0;
+  box-shadow:none;
+  font-family:var(--score-face);
+  font-weight:700;
+  font-size:calc(var(--ring-size) * .2);
+}
+.is-x01-playing .score-separator { display:none; }
+.is-x01-playing #left-legs { grid-area:1 / 1; }
+.is-x01-playing #right-legs { grid-area:1 / 3; }
+.is-x01-playing .x01-match-mode,.is-x01-playing .x01-match-detail {
+  position:absolute;
+  left:0;
+  right:0;
+  display:block;
+  line-height:1.2;
+  white-space:nowrap;
+}
+.is-x01-playing .x01-match-mode { bottom:116%; color:#ced5ce; font-size:.33em; font-weight:600; }
+.is-x01-playing .x01-score-label { display:block; grid-area:1 / 2; color:#bdc7bf; font-size:.28em; font-weight:600; letter-spacing:.05em; }
+.is-x01-playing .x01-match-detail { top:112%; color:#b6c0b8; font-size:.235em; font-weight:500; }
 .leg-win { align-self:center; justify-self:center; width:min(100%,1000px); text-align:center; }
 .leg-win.is-entering { animation:win-arrive .8s cubic-bezier(.2,.8,.25,1) both; }
 .is-resuming { animation:win-arrive .8s ease both; }
@@ -58,7 +220,6 @@ html { background:var(--scene-background); }
 .bot-leg-stats strong { margin-left:5px; color:#fff; font-size:1.15em; font-variant-numeric:tabular-nums; }
 .bot-visits { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; max-height:16vh; overflow:hidden; }
 .bot-visit { padding:5px 9px; border-radius:999px; background:rgba(255,255,255,.09); color:#fff; font-size:clamp(12px,1.2vw,18px); font-weight:800; font-variant-numeric:tabular-nums; }
-.last-visit { position:absolute; left:50%; bottom:0; transform:translateX(-50%); color:rgba(244,247,243,.48); font-size:clamp(28px,3vw,56px); line-height:1; white-space:nowrap; font-weight:700; }
 .footer { position:fixed; left:5vw; bottom:2vh; z-index:30; display:flex; align-items:center; gap:.65em; max-width:90vw; color:var(--muted); font-size:clamp(10px,1vw,16px); font-weight:800; letter-spacing:.04em; }
 #status { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .live-dot { flex:none; width:.75em; height:.75em; border-radius:50%; background:#858986; }
@@ -66,6 +227,19 @@ html { background:var(--scene-background); }
 .is-reconnecting .footer { color:#ffd480; }
 .is-reconnecting .live-dot { background:currentColor; }
 .is-idle:not(.is-reconnecting) .footer { display:none; }
+.x01-preview-controls {
+  position:fixed; z-index:40; right:4vw; bottom:1.4vh; display:flex; align-items:center; gap:8px;
+  margin:0; padding:6px 8px; border:1px solid #a2c0a147; border-radius:12px; background:#131a16f5;
+  font-size:13px; color:var(--muted);
+}
+.x01-preview-controls input,.x01-preview-controls button {
+  padding:6px 9px; border:1px solid #91ae9570; border-radius:7px; background:#26362b;
+  color:inherit; font:inherit;
+}
+.x01-preview-controls input { width:63px; }
+.x01-preview-controls button { cursor:pointer; }
+.x01-preview-controls button:disabled { opacity:.45; cursor:default; }
+@media (max-width:740px) { .x01-preview-controls { right:2vw; bottom:5vh; } }
 #tournament-board h1 { margin:0; font-size:clamp(28px,3vw,54px); }
 #tournament-board h2 { margin:1vh 0; color:var(--green); font-size:clamp(20px,2vw,36px); }
 #tournament-board p { margin:1vh 0; color:var(--muted); font-size:clamp(16px,1.5vw,27px); }
@@ -80,8 +254,8 @@ html { background:var(--scene-background); }
 @keyframes shimmer { from { transform:translateX(-38%); } to { transform:translateX(38%); } } @keyframes number-change { 0% { opacity:.35; transform:scale(.87); } 65% { opacity:1; transform:scale(1.05); } 100% { transform:scale(1); } }
 @keyframes score-change { 0% { opacity:.35; transform:translateY(-.18em) scale(.84); text-shadow:0 0 0 rgba(101,233,121,0); } 65% { opacity:1; transform:translateY(0) scale(1.08); text-shadow:0 0 .28em rgba(101,233,121,.7); } 100% { transform:scale(1); text-shadow:0 0 0 rgba(101,233,121,0); } }
 @keyframes win-arrive { from { opacity:0; transform:translateY(18px) scale(.97); } to { opacity:1; transform:translateY(0) scale(1); } }
-@media (prefers-reduced-motion:reduce) { .player-card.is-active::before,.player-card.is-waiting::before,.is-changing,.score-changing,.leg-win.is-entering { animation:none; } }
-@media (max-aspect-ratio:4/3) { .scoreboard{padding:3vh 6vw}.players{gap:2vh;grid-template-columns:1fr}.player-card{min-height:27vh}.scoreline{font-size:7vw} }
+@media (prefers-reduced-motion:reduce) { .dial-value,.x01-turn-left,.x01-turn-right,.x01-dial-glass,.remaining-dial::before { transition:none; } .is-changing,.score-changing,.leg-win.is-entering { animation:none; } }
+@media (max-aspect-ratio:4/3) { .scoreboard { padding:3vh 6vw; } .scoreline { font-size:7vw; } .is-x01-playing .scoreboard { --ring-size:min(43vh,26vw); } }
 
 /* Seven fixed rows use the available height; no part of the board scrolls. */
 .is-cricket .scoreboard { width:min(118vh,86vw); margin:0 auto; padding:3vh 0 6.8vh; gap:1.8vh; grid-template-rows:auto minmax(0,1fr); }
@@ -140,6 +314,7 @@ body.scene-leaving { opacity:.08; }
   font-variant-numeric:tabular-nums;
 }
 #waiting-game.is-visible { opacity:1; visibility:visible; transition-delay:0s; }
+body.showing-game #waiting-game { opacity:0; visibility:hidden; transition:none; }
 .idle-page {
   position:absolute; inset:0; padding:5vh 4.5vw;
   display:flex; flex-direction:column; justify-content:center;
@@ -220,7 +395,55 @@ body.scene-leaving { opacity:.08; }
 </head>
 <body>
   <main class="scoreboard" aria-live="polite">
-    <header class="scoreline" aria-label="Счёт по легам"><span id="left-legs">0</span><span class="score-separator" aria-hidden="true"></span><span id="right-legs">0</span></header>
+    <header class="scoreline" aria-label="Счёт по легам">
+      <span id="x01-match-mode" class="x01-match-mode"></span>
+      <span id="left-legs">0</span><span class="score-separator" aria-hidden="true"></span><span id="right-legs">0</span>
+      <span id="x01-score-label" class="x01-score-label">СЧЁТ ПО ЛЕГАМ</span>
+      <span id="x01-match-detail" class="x01-match-detail"></span>
+    </header>
+    <svg class="x01-surface" viewBox="0 0 2900 1480" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      <defs>
+        <path id="x01-name-band" d="M230 2 H2670 Q2720 2 2720 52 V412 H180 V52 Q180 2 230 2Z"/>
+        <rect id="x01-stats-panel" x="160" y="1068" width="680" height="410" rx="50"/>
+        <linearGradient id="x01-turn-edge" gradientUnits="userSpaceOnUse" x1="1320" x2="1580">
+          <stop stop-color="white"/>
+          <stop offset=".25" stop-color="white" stop-opacity=".88"/>
+          <stop offset=".75" stop-color="white" stop-opacity=".12"/>
+          <stop offset="1" stop-color="white" stop-opacity="0"/>
+        </linearGradient>
+        <mask id="x01-player-panels" maskUnits="userSpaceOnUse" x="0" y="0" width="1580" height="1480">
+          <use href="#x01-name-band" fill="url(#x01-turn-edge)"/>
+          <use href="#x01-stats-panel" fill="#bdbdbd"/>
+        </mask>
+        <linearGradient id="x01-turn-fill">
+          <stop stop-color="#4d974d"/><stop offset="1" stop-color="#416a49"/>
+        </linearGradient>
+        <rect id="x01-turn-tint" x="160" width="1420" height="1480" fill="url(#x01-turn-fill)" opacity=".5"/>
+        <linearGradient id="x01-glass-light">
+          <stop stop-color="#edf7ef" stop-opacity="0"/>
+          <stop offset=".28" stop-color="#edf7ef" stop-opacity=".018"/>
+          <stop offset=".5" stop-color="#edf7ef" stop-opacity=".065"/>
+          <stop offset=".72" stop-color="#edf7ef" stop-opacity=".018"/>
+          <stop offset="1" stop-color="#edf7ef" stop-opacity="0"/>
+        </linearGradient>
+        <rect id="x01-glass-strip" x="-480" width="460" height="1480" transform="skewX(-12)" fill="url(#x01-glass-light)"/>
+      </defs>
+      <g fill="#2a302d" stroke="#414a43" stroke-width="4">
+        <use href="#x01-name-band"/>
+        <use href="#x01-stats-panel"/>
+        <use href="#x01-stats-panel" transform="translate(2900 0) scale(-1 1)"/>
+      </g>
+      <g class="x01-turn-left" mask="url(#x01-player-panels)">
+        <use href="#x01-turn-tint"/>
+        <use class="x01-glass-pass" href="#x01-glass-strip"/>
+      </g>
+      <g class="x01-turn-right" transform="translate(2900 0) scale(-1 1)" mask="url(#x01-player-panels)">
+        <use href="#x01-turn-tint"/>
+        <use class="x01-glass-pass" href="#x01-glass-strip"/>
+      </g>
+      <path fill="#232925" stroke="#3c453e" stroke-width="4"
+            d="M500 278 Q1450 542 2400 278 V1168 Q1450 974 500 1168Z"/>
+    </svg>
     <section id="players" class="players" aria-label="Счёт игроков"></section>
     <section id="leg-win" class="leg-win" aria-live="assertive" hidden>
       <svg class="trophy" viewBox="0 0 96 96" aria-hidden="true"><path d="M28 12h40v19c0 18-8 29-20 29S28 49 28 31V12Zm0 8H13v7c0 13 7 20 18 21m37-28h15v7c0 13-7 20-18 21M48 60v14m-17 9h34M38 74h20v9H38z" /></svg>
@@ -257,11 +480,39 @@ body.scene-leaving { opacity:.08; }
   </section>
   <template id="player-template">
     <article class="player-card">
-      <header class="player-heading"><h1 class="player-name"></h1><span class="elo"></span></header>
-      <output class="remaining-value">—</output>
-      <footer class="player-footer"><span class="average"></span><span class="last-visit" hidden></span><span class="darts"><svg class="dart-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21 16.5 7.5M3 21l4.5-1.5-3-3L3 21Zm12.5-12.5-1-4.5 3-2 1.2 4.8 4.3 1.2-2 3-4.5-1" /></svg><span class="darts-value"></span></span></footer>
+      <header class="player-heading">
+        <h1 class="player-name"></h1><span class="elo"></span>
+      </header>
+      <div class="remaining-dial">
+        <span class="dial-score-glow" aria-hidden="true"></span>
+        <svg class="x01-dial-glass" viewBox="0 240 1000 1000" aria-hidden="true" focusable="false">
+          <use class="x01-glass-pass" href="#x01-glass-strip"/>
+        </svg>
+        <svg class="remaining-ring" viewBox="0 0 220 220" aria-hidden="true">
+          <circle class="dial-track" cx="110" cy="110" r="102"></circle>
+          <circle class="dial-value" cx="110" cy="110" r="102" pathLength="100"></circle>
+        </svg>
+        <div class="dial-content">
+          <output class="remaining-value">—</output>
+          <span class="last-visit" hidden></span>
+        </div>
+      </div>
+      <footer class="player-footer">
+        <div><span>AVG</span><strong class="average">—</strong></div>
+        <div>
+          <svg class="dart-icon" viewBox="0 0 24 24" role="img" aria-label="Дротики"><path d="M3 21 16.5 7.5M3 21l4.5-1.5-3-3L3 21Zm12.5-12.5-1-4.5 3-2 1.2 4.8 4.3 1.2-2 3-4.5-1" /></svg>
+          <strong class="darts-value">—</strong>
+        </div>
+      </footer>
     </article>
   </template>
+  <form id="x01-preview-controls" class="x01-preview-controls" hidden>
+    <label for="x01-preview-points">Очки за подход</label>
+    <input id="x01-preview-points" type="number" min="0" max="180" step="1" value="60" required>
+    <button id="x01-preview-submit">Ввести</button>
+    <button id="x01-preview-undo" type="button" disabled>Отменить</button>
+    <button id="x01-preview-reset" type="button">Сбросить пример</button>
+  </form>
   <script>(() => {
   'use strict';
   const sectors = [20,19,18,17,16,15,25];
@@ -723,6 +974,7 @@ body.scene-leaving { opacity:.08; }
           getComputedStyle(panel).opacity;
           panel.classList.add('is-visible');
           document.body.classList.add('showing-idle');
+          document.body.classList.remove('showing-game');
           panel.setAttribute('aria-hidden', 'false');
           timer = setInterval(() => showPage(!panel.classList.contains('show-finishes')), 60000);
         }
@@ -736,10 +988,12 @@ body.scene-leaving { opacity:.08; }
       presentGame((state.mode || 'x01') + (result ? '-result' : ''), draw);
       panel.classList.remove('is-visible');
       document.body.classList.remove('showing-idle');
+      document.body.classList.add('showing-game');
       panel.setAttribute('aria-hidden', 'true');
     }
   };
-})();</script>
+})();
+</script>
   <script>(() => {
   'use strict';
   const NAMESPACE = 'urn:x-cast:com.example.dartscalcpro.scoreboard';
@@ -752,10 +1006,21 @@ body.scene-leaving { opacity:.08; }
   const status = document.getElementById('status'), leftLegs = document.getElementById('left-legs'), rightLegs = document.getElementById('right-legs');
   let previous = null, previewState = null, previousLegWon = false;
   const legScoreAnimations = [null, null];
-  const sample = () => ({ type:'scoreboard.update', status:'playing', legs:[2,1], players:[{name:'PUSHKA',elo:1642,remaining:174,average:78.4,dartsLeft:12,lastVisit:60,current:true},{name:'Practice Bot — Grandmaster',isBot:true,remaining:287,average:72.1,dartsLeft:9,lastVisit:45,current:false}] });
+  const sample = () => ({ type:'scoreboard.update', mode:'X01 (501)', status:'playing', leg:4, legs:[2,1], players:[{name:'PUSHKA',elo:1642,remaining:174,average:81.75,darts:12,lastVisit:60,current:true},{name:'DONETSK',elo:1580,remaining:287,average:71.33,darts:9,lastVisit:45,current:false}] });
   const fmt = (v, fallback='—') => Number.isFinite(Number(v)) ? new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1}).format(Number(v)) : fallback;
   const change = (a,b) => a != null && a !== b;
   const animations = new WeakMap();
+  const scoreAnimationMs = 500;
+  function updateDeductionGlow(card, sameLeg, before, after) {
+    if (sameLeg && before === after) return;
+    const glow = card.querySelector('.dial-score-glow');
+    for (const animation of glow.getAnimations()) animation.cancel();
+    if (sameLeg && Number.isFinite(before) && Number.isFinite(after) && after < before &&
+        !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      glow.animate([{opacity:0}, {opacity:1, offset:.32}, {opacity:0}],
+        {duration:scoreAnimationMs, easing:'ease-in-out'});
+    }
+  }
   function updateRemaining(element, value) {
     const old = animations.get(element);
     if (old && old.target === value) return;
@@ -764,15 +1029,15 @@ body.scene-leaving { opacity:.08; }
     const animation = { target:value, displayed:value, frame:null };
     animations.set(element, animation);
     if (typeof value !== 'number' || !Number.isFinite(value) || typeof from !== 'number' || value >= from || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      element.textContent=fmt(value); return;
+      element.textContent=Number.isFinite(value)?String(value):'—'; return;
     }
     animation.displayed=from;
     let start=null;
     function tick(now) {
       if (start===null) start=now;
-      const progress=Math.min((now-start)/500,1), eased=1-Math.pow(1-progress,3);
+      const progress=Math.min((now-start)/scoreAnimationMs,1), eased=1-Math.pow(1-progress,3);
       animation.displayed=Math.round(from+(value-from)*eased);
-      element.textContent=fmt(animation.displayed);
+      element.textContent=String(animation.displayed);
       animation.frame=progress<1?requestAnimationFrame(tick):null;
     }
     animation.frame=requestAnimationFrame(tick);
@@ -806,6 +1071,15 @@ body.scene-leaving { opacity:.08; }
     }
     animation.frame=requestAnimationFrame(tick);
   }
+  function startingScore(state) {
+    const mode = /^x01\s*\(\s*(\d+)\s*\)$/i.exec(state.mode ?? '');
+    if (mode && Number(mode[1]) > 0) return Number(mode[1]);
+    // Older snapshots can omit the mode. Keep the inferred start until a new leg or mode.
+    const highest = Math.max(0, ...state.players.map(player => Number(player.remaining) || 0));
+    const previousStart = previous?.mode === state.mode && !previousLegWon ? previous?.startScore : null;
+    if (previousStart && previousStart >= highest) return previousStart;
+    return [501, 1001].find(score => score >= highest) ?? highest;
+  }
   // Accept both the public receiver format and the snapshot already emitted by
   // CalcURate. The Android snapshot keeps the leg score in player.score.
   function normalise(state) {
@@ -819,6 +1093,7 @@ body.scene-leaving { opacity:.08; }
     return {
       ...state,
       players,
+      startScore: startingScore(state),
       legs: hasLegs ? state.legs : [
         state.leftLegs ?? players[0]?.score ?? 0,
         state.rightLegs ?? players[1]?.score ?? 0,
@@ -888,6 +1163,7 @@ body.scene-leaving { opacity:.08; }
     document.body.classList.remove('is-reconnecting');
     const scoreline = document.querySelector('.scoreline');
     document.body.classList.toggle('is-idle', state.mode === 'idle');
+    document.body.classList.remove('is-x01-playing');
     if (state.mode === 'idle') {
       window.CalcURateCricket?.render(state);
       window.CalcURateTournament?.render(state);
@@ -947,6 +1223,16 @@ body.scene-leaving { opacity:.08; }
     updateLegScore(rightLegs,legs[1],1,animateLegScore);
     root.hidden=legWon;
     legWin.hidden=!legWon;
+    document.body.classList.toggle('is-x01-playing', !legWon);
+    const setLegs = /леги\s+(\d+)\s*:\s*(\d+)/i.exec(state.matchLabel ?? '');
+    const isSets = /^сеты\s/i.test(state.matchLabel ?? '');
+    const scoreLabel = isSets ? 'Счёт по сетам' : 'Счёт по легам';
+    scoreline.setAttribute('aria-label', scoreLabel);
+    document.getElementById('x01-match-mode').textContent = `X01 · ${state.startScore}`;
+    document.getElementById('x01-score-label').textContent = isSets ? 'СЕТЫ' : 'ЛЕГИ';
+    document.getElementById('x01-match-detail').textContent = setLegs
+      ? `Леги в сете · ${setLegs[1]} : ${setLegs[2]}`
+      : Number.isInteger(state.leg) && state.leg > 0 ? `Лег ${state.leg}` : '';
     if (legWon) {
       const winner=state.players[winnerIndex];
       winnerName.textContent=typeof winner.name==='string'&&winner.name.trim()?winner.name.trim():`ИГРОК ${winnerIndex+1}`;
@@ -1006,13 +1292,14 @@ body.scene-leaving { opacity:.08; }
       });
     }
     status.textContent=restored?'СОХРАНЁННЫЙ СЧЁТ · ОЖИДАНИЕ ПОДКЛЮЧЕНИЯ':legWon?(state.completion||'ЛЕГ ВЫИГРАН'):playing?'ИДЁТ ИГРА':'ОЖИДАНИЕ ПРОДОЛЖЕНИЯ';
-    if (state.tournamentGame === true) {
-      const context = [state.tournamentTitle, state.tournamentStage].filter(value => typeof value === 'string' && value);
-      if (context.length) status.textContent += ` · ${context.join(' · ')}`;
-    }
-    if (!restored && typeof state.matchLabel === 'string' && state.matchLabel) status.textContent += ` · ${state.matchLabel}`;
+    if (legWon && !restored && state.matchLabel) status.textContent += ` · ${state.matchLabel}`;
     document.body.classList.toggle('is-live',playing&&!restored);
+    document.body.classList.toggle('x01-left-to-throw', state.players[0]?.current === true);
+    document.body.classList.toggle('x01-right-to-throw', state.players[1]?.current === true);
     const oldPlayers=previous?.players||[];
+    const sameLeg = playing && !restored && previous && !previous.waitingForContinue &&
+      previous.mode === state.mode && previous.startScore === state.startScore && previous.leg === state.leg &&
+      oldPlayers.length === state.players.length && oldPlayers.every((player, i) => player.name === state.players[i].name);
     while(root.children.length>Math.min(state.players.length,2)) {
       const card=root.lastElementChild, animation=animations.get(card.querySelector('.remaining-value'));
       if(animation?.frame!=null) cancelAnimationFrame(animation.frame);
@@ -1022,23 +1309,94 @@ body.scene-leaving { opacity:.08; }
       const old=oldPlayers[i]||{}, active=p.current===true||p.isCurrent===true;
       let card=root.children[i];
       if(!card){card=template.content.firstElementChild.cloneNode(true);root.append(card);}
-      card.classList.toggle('is-active',active); card.classList.toggle('is-waiting',!active);
+      card.classList.toggle('is-active',active);
+      card.classList.toggle('has-four-digit-start',state.startScore>=1000);
+      card.setAttribute('aria-current', String(active));
       card.querySelector('.player-name').textContent=typeof p.name==='string'&&p.name.trim()?p.name.trim():`ИГРОК ${i+1}`;
       card.querySelector('.elo').textContent=(p.isBot||p.bot)?'':Number.isFinite(Number(p.elo))?`ELO ${fmt(p.elo)}`:'';
-      const remaining=card.querySelector('.remaining-value'), currentScore=p.remaining??p.score; updateRemaining(remaining,currentScore);
-      card.querySelector('.average').textContent=`AVG ${fmt(p.average??p.avg,'0.0')}`;
-      const darts=card.querySelector('.darts-value'), currentDarts=p.dartsLeft??p.darts??3; darts.textContent=`× ${fmt(currentDarts,'3')}`; if(change(old.dartsLeft??old.darts,currentDarts)){darts.classList.remove('is-changing');void darts.offsetWidth;darts.classList.add('is-changing');}
+      const remaining = card.querySelector('.remaining-value');
+      const score = Number(p.remaining ?? p.score);
+      const fraction = Number.isFinite(score) ? Math.max(0, Math.min(1, score / state.startScore)) : 0;
+      card.querySelector('.dial-value').style.setProperty('--ring-offset', String(100 * (1 - fraction)));
+      updateDeductionGlow(card, sameLeg, Number(old.remaining ?? old.score), score);
+      updateRemaining(remaining, score);
+      card.querySelector('.average').textContent = fmt(p.average ?? p.avg);
+      const darts = card.querySelector('.darts-value'), currentDarts = p.darts ?? p.dartsLeft;
+      darts.textContent = fmt(currentDarts);
+      if (change(old.darts ?? old.dartsLeft, currentDarts)) {
+        darts.classList.remove('is-changing');
+        void darts.offsetWidth;
+        darts.classList.add('is-changing');
+      }
       const visit=card.querySelector('.last-visit'), hasVisit=typeof p.lastVisit==='number'&&Number.isFinite(p.lastVisit);
       visit.hidden=!hasVisit; visit.textContent=hasVisit?fmt(p.lastVisit):'';
-    }); previous=structuredClone(state);
+    });
+    previous=structuredClone(state);
   }
   function preview(fn){previewState ||= sample();fn(previewState);render(previewState);return previewState;}
   window.CalcURatePreview=Object.freeze({
     reset:()=>{previewState=sample();render(previewState);return previewState;}, set:s=>{previewState=structuredClone(s);render(previewState);return previewState;}, update:p=>preview(s=>Object.assign(s,p)),
-    nextPlayer:()=>preview(s=>s.players.forEach(p=>p.current=!p.current)), throw:(points=20)=>preview(s=>{const p=s.players.find(x=>x.current)||s.players[0], amount=Math.min(p.remaining,Math.max(0,Number(points)||0));p.remaining-=amount;p.lastVisit=amount;p.dartsLeft+=3;}),
-    undoDart:(points=20)=>preview(s=>{const p=s.players.find(x=>x.current)||s.players[0];p.remaining+=Number(points);p.dartsLeft=Math.max(0,p.dartsLeft-3);delete p.lastVisit;}), finishLeg:(winner=0)=>preview(s=>{const index=Math.max(0,Math.min(s.players.length-1,Number(winner)||0));s.legs[index]++;s.players[index].remaining=0;s.status='waiting';s.waitingForContinue=true;s.ranked=!s.isBotMode;s.players.forEach((player,i)=>{if(!s.isBotMode){delete player.isBot;delete player.bot;player.name=i===index?'PUSHKA':'Рейтинговый соперник';player.eloChange=i===index?3.5:-3.5;}});}),
-    continue:()=>preview(s=>{s.status='playing';s.waitingForContinue=false;s.players.forEach(p=>{p.remaining=501;p.dartsLeft=0;delete p.lastVisit;});})
+    nextPlayer:()=>preview(s=>s.players.forEach(p=>p.current=!p.current)), throw:(points=20)=>preview(s=>{const p=s.players.find(x=>x.current)||s.players[0], amount=Math.min(p.remaining,Math.max(0,Number(points)||0));p.remaining-=amount;p.lastVisit=amount;p.darts=(p.darts??p.dartsLeft??0)+3;}),
+    undoDart:(points=20)=>preview(s=>{const p=s.players.find(x=>x.current)||s.players[0];p.remaining+=Number(points);p.darts=Math.max(0,(p.darts??p.dartsLeft??0)-3);delete p.lastVisit;}), finishLeg:(winner=0)=>preview(s=>{const index=Math.max(0,Math.min(s.players.length-1,Number(winner)||0));s.legs[index]++;s.players[index].remaining=0;s.status='waiting';s.waitingForContinue=true;s.ranked=!s.isBotMode;s.players.forEach((player,i)=>{if(!s.isBotMode){delete player.isBot;delete player.bot;player.name=i===index?'PUSHKA':'Рейтинговый соперник';player.eloChange=i===index?3.5:-3.5;}});}),
+    continue:()=>preview(s=>{s.status='playing';s.waitingForContinue=false;s.players.forEach(p=>{p.remaining=startingScore(s);p.darts=0;p.average=0;delete p.lastVisit;});})
   });
+  function initX01PreviewControls() {
+    const form = document.getElementById('x01-preview-controls');
+    const points = document.getElementById('x01-preview-points');
+    const submit = document.getElementById('x01-preview-submit');
+    const undo = document.getElementById('x01-preview-undo');
+    const history = [];
+    const draw = () => {
+      points.disabled = previewState.waitingForContinue === true;
+      submit.textContent = points.disabled ? 'Следующий лег' : 'Ввести';
+      undo.disabled = history.length === 0;
+      render(previewState);
+    };
+    form.hidden = false;
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      history.push(structuredClone(previewState));
+      const state = previewState;
+      const start = startingScore(state);
+      if (state.waitingForContinue) {
+        state.leg++;
+        state.status = 'playing';
+        state.waitingForContinue = false;
+        state.players.forEach((player, index) => {
+          Object.assign(player, {remaining:start, darts:0, average:0, current:index === (state.leg - 1) % 2});
+          delete player.lastVisit;
+        });
+      } else {
+        const index = state.players.findIndex(player => player.current);
+        const player = state.players[index];
+        const remainder = player.remaining - points.valueAsNumber;
+        const counted = remainder >= 0 && remainder !== 1 ? points.valueAsNumber : 0;
+        player.remaining -= counted;
+        player.darts += 3;
+        player.average = (start - player.remaining) * 3 / player.darts;
+        player.lastVisit = counted;
+        if (player.remaining === 0) {
+          state.legs[index]++;
+          state.waitingForContinue = true;
+          state.status = 'waiting';
+        } else {
+          player.current = false;
+          state.players[1 - index].current = true;
+        }
+      }
+      draw();
+    });
+    undo.addEventListener('click', () => {
+      if (history.length) previewState = history.pop();
+      draw();
+    });
+    document.getElementById('x01-preview-reset').addEventListener('click', () => {
+      previewState = sample();
+      history.length = 0;
+      points.value = '60';
+      draw();
+    });
+  }
   const assemblies = new Map();
   const revisions = new Map();
   function acceptMessage(message) {
@@ -1107,6 +1465,7 @@ body.scene-leaving { opacity:.08; }
       } else {
         previewState = sample();
         render(previewState);
+        if (previewMode === 'x01') initX01PreviewControls();
       }
       if (previewMode === 'leg-win') {
         window.CalcURatePreview.finishLeg(0);

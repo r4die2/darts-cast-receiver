@@ -12,6 +12,7 @@ body.scene-leaving { opacity:.08; }
   font-variant-numeric:tabular-nums;
 }
 #waiting-game.is-visible { opacity:1; visibility:visible; transition-delay:0s; }
+body.showing-game #waiting-game { opacity:0; visibility:hidden; transition:none; }
 .idle-page {
   position:absolute; inset:0; padding:5vh 4.5vw;
   display:flex; flex-direction:column; justify-content:center;

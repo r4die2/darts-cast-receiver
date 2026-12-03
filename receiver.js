@@ -10,10 +10,21 @@
   const status = document.getElementById('status'), leftLegs = document.getElementById('left-legs'), rightLegs = document.getElementById('right-legs');
   let previous = null, previewState = null, previousLegWon = false;
   const legScoreAnimations = [null, null];
-  const sample = () => ({ type:'scoreboard.update', status:'playing', legs:[2,1], players:[{name:'PUSHKA',elo:1642,remaining:174,average:78.4,dartsLeft:12,lastVisit:60,current:true},{name:'Practice Bot — Grandmaster',isBot:true,remaining:287,average:72.1,dartsLeft:9,lastVisit:45,current:false}] });
+  const sample = () => ({ type:'scoreboard.update', mode:'X01 (501)', status:'playing', leg:4, legs:[2,1], players:[{name:'PUSHKA',elo:1642,remaining:174,average:81.75,darts:12,lastVisit:60,current:true},{name:'DONETSK',elo:1580,remaining:287,average:71.33,darts:9,lastVisit:45,current:false}] });
   const fmt = (v, fallback='—') => Number.isFinite(Number(v)) ? new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1}).format(Number(v)) : fallback;
   const change = (a,b) => a != null && a !== b;
   const animations = new WeakMap();
+  const scoreAnimationMs = 500;
+  function updateDeductionGlow(card, sameLeg, before, after) {
+    if (sameLeg && before === after) return;
+    const glow = card.querySelector('.dial-score-glow');
+    for (const animation of glow.getAnimations()) animation.cancel();
+    if (sameLeg && Number.isFinite(before) && Number.isFinite(after) && after < before &&
+        !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      glow.animate([{opacity:0}, {opacity:1, offset:.32}, {opacity:0}],
+        {duration:scoreAnimationMs, easing:'ease-in-out'});
+    }
+  }
   function updateRemaining(element, value) {
     const old = animations.get(element);
     if (old && old.target === value) return;
@@ -22,15 +33,15 @@
     const animation = { target:value, displayed:value, frame:null };
     animations.set(element, animation);
     if (typeof value !== 'number' || !Number.isFinite(value) || typeof from !== 'number' || value >= from || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      element.textContent=fmt(value); return;
+      element.textContent=Number.isFinite(value)?String(value):'—'; return;
     }
     animation.displayed=from;
     let start=null;
     function tick(now) {
       if (start===null) start=now;
-      const progress=Math.min((now-start)/500,1), eased=1-Math.pow(1-progress,3);
+      const progress=Math.min((now-start)/scoreAnimationMs,1), eased=1-Math.pow(1-progress,3);
       animation.displayed=Math.round(from+(value-from)*eased);
-      element.textContent=fmt(animation.displayed);
+      element.textContent=String(animation.displayed);
       animation.frame=progress<1?requestAnimationFrame(tick):null;
     }
     animation.frame=requestAnimationFrame(tick);
@@ -64,6 +75,15 @@
     }
     animation.frame=requestAnimationFrame(tick);
   }
+  function startingScore(state) {
+    const mode = /^x01\s*\(\s*(\d+)\s*\)$/i.exec(state.mode ?? '');
+    if (mode && Number(mode[1]) > 0) return Number(mode[1]);
+    // Older snapshots can omit the mode. Keep the inferred start until a new leg or mode.
+    const highest = Math.max(0, ...state.players.map(player => Number(player.remaining) || 0));
+    const previousStart = previous?.mode === state.mode && !previousLegWon ? previous?.startScore : null;
+    if (previousStart && previousStart >= highest) return previousStart;
+    return [501, 1001].find(score => score >= highest) ?? highest;
+  }
   // Accept both the public receiver format and the snapshot already emitted by
   // CalcURate. The Android snapshot keeps the leg score in player.score.
   function normalise(state) {
@@ -77,6 +97,7 @@
     return {
       ...state,
       players,
+      startScore: startingScore(state),
       legs: hasLegs ? state.legs : [
         state.leftLegs ?? players[0]?.score ?? 0,
         state.rightLegs ?? players[1]?.score ?? 0,
@@ -146,6 +167,7 @@
     document.body.classList.remove('is-reconnecting');
     const scoreline = document.querySelector('.scoreline');
     document.body.classList.toggle('is-idle', state.mode === 'idle');
+    document.body.classList.remove('is-x01-playing');
     if (state.mode === 'idle') {
       window.CalcURateCricket?.render(state);
       window.CalcURateTournament?.render(state);
@@ -205,12 +227,30 @@
     updateLegScore(rightLegs,legs[1],1,animateLegScore);
     root.hidden=legWon;
     legWin.hidden=!legWon;
+    document.body.classList.toggle('is-x01-playing', !legWon);
+    const setLegs = /леги\s+(\d+)\s*:\s*(\d+)/i.exec(state.matchLabel ?? '');
+    const isSets = /^сеты\s/i.test(state.matchLabel ?? '');
+    const scoreLabel = isSets ? 'Счёт по сетам' : 'Счёт по легам';
+    scoreline.setAttribute('aria-label', scoreLabel);
+    document.getElementById('x01-match-mode').textContent = `X01 · ${state.startScore}`;
+    document.getElementById('x01-score-label').textContent = isSets
+      ? `СЕТ ${state.set ?? state.currentSet ?? ''}`.trim()
+      : Number.isInteger(state.leg) && state.leg > 0 ? `ЛЕГ ${state.leg}` : 'ЛЕГ';
+    document.getElementById('x01-match-detail').textContent = setLegs
+      ? `Леги в сете · ${setLegs[1]} : ${setLegs[2]}`
+      : '';
     if (legWon) {
       const winner=state.players[winnerIndex];
       winnerName.textContent=typeof winner.name==='string'&&winner.name.trim()?winner.name.trim():`ИГРОК ${winnerIndex+1}`;
       const hasVisit=typeof winner.lastVisit==='number'&&Number.isFinite(winner.lastVisit);
       winnerVisit.hidden=!hasVisit;
       winnerVisit.textContent=hasVisit?`ПОБЕДНЫЙ ПОДХОД · ${fmt(winner.lastVisit)} ОЧКОВ`:'';
+      const winnerDarts = document.getElementById('winner-darts');
+      if (winnerDarts) {
+        const dartsThrown = Number(winner.darts ?? winner.dartsThrown ?? winner.legDarts);
+        winnerDarts.hidden = !Number.isFinite(dartsThrown) || dartsThrown < 0;
+        winnerDarts.textContent = winnerDarts.hidden ? '' : `КОЛИЧЕСТВО ДРОТИКОВ · ${fmt(dartsThrown, '0')}`;
+      }
     }
     document.body.classList.toggle('is-tournament-leg', legWon && state.tournamentGame === true);
     const legStats = document.getElementById('leg-stats');
@@ -264,13 +304,14 @@
       });
     }
     status.textContent=restored?'СОХРАНЁННЫЙ СЧЁТ · ОЖИДАНИЕ ПОДКЛЮЧЕНИЯ':legWon?(state.completion||'ЛЕГ ВЫИГРАН'):playing?'ИДЁТ ИГРА':'ОЖИДАНИЕ ПРОДОЛЖЕНИЯ';
-    if (state.tournamentGame === true) {
-      const context = [state.tournamentTitle, state.tournamentStage].filter(value => typeof value === 'string' && value);
-      if (context.length) status.textContent += ` · ${context.join(' · ')}`;
-    }
-    if (!restored && typeof state.matchLabel === 'string' && state.matchLabel) status.textContent += ` · ${state.matchLabel}`;
+    if (legWon && !restored && state.matchLabel) status.textContent += ` · ${state.matchLabel}`;
     document.body.classList.toggle('is-live',playing&&!restored);
+    document.body.classList.toggle('x01-left-to-throw', state.players[0]?.current === true);
+    document.body.classList.toggle('x01-right-to-throw', state.players[1]?.current === true);
     const oldPlayers=previous?.players||[];
+    const sameLeg = playing && !restored && previous && !previous.waitingForContinue &&
+      previous.mode === state.mode && previous.startScore === state.startScore && previous.leg === state.leg &&
+      oldPlayers.length === state.players.length && oldPlayers.every((player, i) => player.name === state.players[i].name);
     while(root.children.length>Math.min(state.players.length,2)) {
       const card=root.lastElementChild, animation=animations.get(card.querySelector('.remaining-value'));
       if(animation?.frame!=null) cancelAnimationFrame(animation.frame);
@@ -280,23 +321,96 @@
       const old=oldPlayers[i]||{}, active=p.current===true||p.isCurrent===true;
       let card=root.children[i];
       if(!card){card=template.content.firstElementChild.cloneNode(true);root.append(card);}
-      card.classList.toggle('is-active',active); card.classList.toggle('is-waiting',!active);
+      card.classList.toggle('is-active',active);
+      card.classList.toggle('has-four-digit-start',state.startScore>=1000);
+      card.setAttribute('aria-current', String(active));
       card.querySelector('.player-name').textContent=typeof p.name==='string'&&p.name.trim()?p.name.trim():`ИГРОК ${i+1}`;
       card.querySelector('.elo').textContent=(p.isBot||p.bot)?'':Number.isFinite(Number(p.elo))?`ELO ${fmt(p.elo)}`:'';
-      const remaining=card.querySelector('.remaining-value'), currentScore=p.remaining??p.score; updateRemaining(remaining,currentScore);
-      card.querySelector('.average').textContent=`AVG ${fmt(p.average??p.avg,'0.0')}`;
-      const darts=card.querySelector('.darts-value'), currentDarts=p.dartsLeft??p.darts??3; darts.textContent=`× ${fmt(currentDarts,'3')}`; if(change(old.dartsLeft??old.darts,currentDarts)){darts.classList.remove('is-changing');void darts.offsetWidth;darts.classList.add('is-changing');}
+      const remaining = card.querySelector('.remaining-value');
+      const score = Number(p.remaining ?? p.score);
+      const fraction = Number.isFinite(score) ? Math.max(0, Math.min(1, score / state.startScore)) : 0;
+      const fullRingAtStart = score === Number(state.startScore);
+      const ringOffset = fullRingAtStart ? 0.02 : 100 * (1 - fraction);
+      card.querySelector('.dial-value').style.setProperty('--ring-offset', String(ringOffset));
+      updateDeductionGlow(card, sameLeg, Number(old.remaining ?? old.score), score);
+      updateRemaining(remaining, score);
+      card.querySelector('.average').textContent = fmt(p.average ?? p.avg);
+      const darts = card.querySelector('.darts-value'), currentDarts = p.darts ?? p.dartsLeft;
+      darts.textContent = fmt(currentDarts);
+      if (change(old.darts ?? old.dartsLeft, currentDarts)) {
+        darts.classList.remove('is-changing');
+        void darts.offsetWidth;
+        darts.classList.add('is-changing');
+      }
       const visit=card.querySelector('.last-visit'), hasVisit=typeof p.lastVisit==='number'&&Number.isFinite(p.lastVisit);
       visit.hidden=!hasVisit; visit.textContent=hasVisit?fmt(p.lastVisit):'';
-    }); previous=structuredClone(state);
+    });
+    previous=structuredClone(state);
   }
   function preview(fn){previewState ||= sample();fn(previewState);render(previewState);return previewState;}
   window.CalcURatePreview=Object.freeze({
     reset:()=>{previewState=sample();render(previewState);return previewState;}, set:s=>{previewState=structuredClone(s);render(previewState);return previewState;}, update:p=>preview(s=>Object.assign(s,p)),
-    nextPlayer:()=>preview(s=>s.players.forEach(p=>p.current=!p.current)), throw:(points=20)=>preview(s=>{const p=s.players.find(x=>x.current)||s.players[0], amount=Math.min(p.remaining,Math.max(0,Number(points)||0));p.remaining-=amount;p.lastVisit=amount;p.dartsLeft+=3;}),
-    undoDart:(points=20)=>preview(s=>{const p=s.players.find(x=>x.current)||s.players[0];p.remaining+=Number(points);p.dartsLeft=Math.max(0,p.dartsLeft-3);delete p.lastVisit;}), finishLeg:(winner=0)=>preview(s=>{const index=Math.max(0,Math.min(s.players.length-1,Number(winner)||0));s.legs[index]++;s.players[index].remaining=0;s.status='waiting';s.waitingForContinue=true;s.ranked=!s.isBotMode;s.players.forEach((player,i)=>{if(!s.isBotMode){delete player.isBot;delete player.bot;player.name=i===index?'PUSHKA':'Рейтинговый соперник';player.eloChange=i===index?3.5:-3.5;}});}),
-    continue:()=>preview(s=>{s.status='playing';s.waitingForContinue=false;s.players.forEach(p=>{p.remaining=501;p.dartsLeft=0;delete p.lastVisit;});})
+    nextPlayer:()=>preview(s=>s.players.forEach(p=>p.current=!p.current)), throw:(points=20)=>preview(s=>{const p=s.players.find(x=>x.current)||s.players[0], amount=Math.min(p.remaining,Math.max(0,Number(points)||0));p.remaining-=amount;p.lastVisit=amount;p.darts=(p.darts??p.dartsLeft??0)+3;}),
+    undoDart:(points=20)=>preview(s=>{const p=s.players.find(x=>x.current)||s.players[0];p.remaining+=Number(points);p.darts=Math.max(0,(p.darts??p.dartsLeft??0)-3);delete p.lastVisit;}), finishLeg:(winner=0)=>preview(s=>{const index=Math.max(0,Math.min(s.players.length-1,Number(winner)||0));s.legs[index]++;s.players[index].remaining=0;s.status='waiting';s.waitingForContinue=true;s.ranked=!s.isBotMode;s.players.forEach((player,i)=>{if(!s.isBotMode){delete player.isBot;delete player.bot;player.name=i===index?'PUSHKA':'Рейтинговый соперник';player.eloChange=i===index?3.5:-3.5;}});}),
+    continue:()=>preview(s=>{s.status='playing';s.waitingForContinue=false;s.players.forEach(p=>{p.remaining=startingScore(s);p.darts=0;p.average=0;delete p.lastVisit;});})
   });
+  function initX01PreviewControls() {
+    const form = document.getElementById('x01-preview-controls');
+    const points = document.getElementById('x01-preview-points');
+    const submit = document.getElementById('x01-preview-submit');
+    const undo = document.getElementById('x01-preview-undo');
+    const history = [];
+    const draw = () => {
+      points.disabled = previewState.waitingForContinue === true;
+      submit.textContent = points.disabled ? 'Следующий лег' : 'Ввести';
+      undo.disabled = history.length === 0;
+      render(previewState);
+    };
+    form.hidden = false;
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      history.push(structuredClone(previewState));
+      const state = previewState;
+      const start = startingScore(state);
+      if (state.waitingForContinue) {
+        state.leg++;
+        state.status = 'playing';
+        state.waitingForContinue = false;
+        state.players.forEach((player, index) => {
+          Object.assign(player, {remaining:start, darts:0, average:0, current:index === (state.leg - 1) % 2});
+          delete player.lastVisit;
+        });
+      } else {
+        const index = state.players.findIndex(player => player.current);
+        const player = state.players[index];
+        const remainder = player.remaining - points.valueAsNumber;
+        const counted = remainder >= 0 && remainder !== 1 ? points.valueAsNumber : 0;
+        player.remaining -= counted;
+        player.darts += 3;
+        player.average = (start - player.remaining) * 3 / player.darts;
+        player.lastVisit = counted;
+        if (player.remaining === 0) {
+          state.legs[index]++;
+          state.waitingForContinue = true;
+          state.status = 'waiting';
+        } else {
+          player.current = false;
+          state.players[1 - index].current = true;
+        }
+      }
+      draw();
+    });
+    undo.addEventListener('click', () => {
+      if (history.length) previewState = history.pop();
+      draw();
+    });
+    document.getElementById('x01-preview-reset').addEventListener('click', () => {
+      previewState = sample();
+      history.length = 0;
+      points.value = '60';
+      draw();
+    });
+  }
   const assemblies = new Map();
   const revisions = new Map();
   function acceptMessage(message) {
@@ -365,6 +479,7 @@
       } else {
         previewState = sample();
         render(previewState);
+        if (previewMode === 'x01') initX01PreviewControls();
       }
       if (previewMode === 'leg-win') {
         window.CalcURatePreview.finishLeg(0);
